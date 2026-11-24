@@ -17,6 +17,7 @@ import { findSecrets } from "../helpers/noSecrets";
 
 const ALL_TOOLS = [
   "add_comment",
+  "check_citation",
   "close_ticket",
   "create_guideline",
   "create_help_document",

@@ -16,6 +16,74 @@ import { copilotToolRenderers, PendingProposalCards } from "./CopilotProposalCar
 
 const STYLE_ELEMENT_ID = "copilotkit-styles";
 
+/**
+ * The chat skeleton, as classes named in CopilotKit's own stylesheet (`copk:*` utilities, plus
+ * `copilotKitChat`, `copilotKitInput`). Those utilities live inside `@layer utilities` in its
+ * precompiled CSS, so an unlayered rule here always wins - no `!important`, no inline styles.
+ *
+ * The problem: every part of the chat was a centred flex column. The welcome block, the composer
+ * and the message list each sat in the vertical middle of its own parent, so the greeting floated
+ * in the middle of an empty panel, a blank strip sat under the composer, and the input rode up the
+ * panel as messages arrived. This makes the panel a conversation: messages fill the space, the
+ * composer stays pinned at the bottom.
+ */
+const CHAT_LAYOUT = `
+/* The panel body is one fixed-height flex column; the chat fills it. */
+[data-tf-ask-ai-panel] .copilotKitChat {
+  height: 100%;
+  min-height: 0;
+}
+/* The empty state: welcome text at the top under the header, composer at the bottom. */
+[data-tf-ask-ai-panel] .copilotKitChat > div {
+  justify-content: flex-start;
+  align-items: stretch;
+  padding: 0;
+  overflow-y: auto;
+}
+/* The welcome + composer column: take the full height, so the composer can sit at the bottom. */
+[data-tf-ask-ai-panel] .copilotKitChat > div > div {
+  align-items: stretch;
+  flex: 1 1 auto;
+  min-height: 100%;
+}
+[data-tf-ask-ai-panel] .copilotKitChat h1 {
+  text-align: left;
+}
+/* The suggestion chips, when the welcome offers any, read left-to-right like everything else. */
+/* The composer: at the bottom of the panel, full width, its own top border. */
+[data-tf-ask-ai-panel] .copilotKitInput {
+  justify-content: flex-end;
+  align-items: stretch;
+  border: 1px solid hsl(var(--border, 214 32% 91%));
+  border-radius: 1rem;
+  background: hsl(var(--background, 0 0% 100%));
+  padding: 4px;
+}
+/* The message box is the whole row: no centred strip of text in a wide empty field. */
+[data-tf-ask-ai-panel] .copilotKitInput > div {
+  align-items: end;
+  padding: 4px 8px;
+}
+[data-tf-ask-ai-panel] .copilotKitInput textarea {
+  max-height: 8rem;
+}
+/* The send button sits in the composer's corner, not pushed away by a second gap. */
+[data-tf-ask-ai-panel] .copilotKitInput > div > div:last-child {
+  border-radius: 0.75rem;
+  background: rgb(37 99 235);
+  color: #fff;
+  margin: 0;
+}
+/* The welcome text at the top; the composer's block is pushed to the bottom of the same column. */
+[data-tf-ask-ai-panel] .copilotKitChat > div > div > [class*='cpk:mb-6'] {
+  flex: 0 0 auto;
+}
+/* The composer's block (welcome suggestions, composer, disclaimer) sits at the bottom. */
+[data-tf-ask-ai-panel] .copilotKitChat > div > div > [class*='cpk:w-full']:has(.copilotKitInput) {
+  margin-top: auto;
+}
+`;
+
 /** Adds CopilotKit's stylesheet once, plus the launcher rules this app always had. */
 function ensureCopilotStyles(): void {
   if (typeof document === "undefined") return;
@@ -26,6 +94,7 @@ function ensureCopilotStyles(): void {
   // "Ask AI" pill, so it is restyled here rather than left as a second, unfamiliar icon, and the
   // word "Ask AI" is added beside the icon (CopilotLaunchButton.tsx) so the button says what it is.
   style.textContent = `${copilotStyles}
+${CHAT_LAYOUT}
 [data-copilotkit] button.copilotKitButton,
 .copilotKitButton {
   background-color: rgb(37 99 235) !important;
@@ -137,28 +206,17 @@ export function CopilotPopupLazy({ runtimeUrl, role }: { runtimeUrl: string; rol
             </button>
           </div>
           {/*
-            Chat layout. CopilotChat centres the WHOLE empty state vertically (its welcome block is
-            cpk:items-center cpk:justify-center), which is why the greeting and the input sat in the
-            middle of the panel with a blank strip under them. The welcome block is top-aligned here and
-            the composer stays at the bottom, so the panel reads as a conversation from the first message
-            and the empty space falls between the two where it belongs.
-
-            The selector is written against the cpk: utilities CopilotKit applies, not a class name of
-            its own: [class*='justify-center'] matches beside them at the same specificity, and it only
-            ever matches a centre-aligned block inside this panel.
+            Chat layout. CopilotChat centres its welcome block, its message list and its composer
+            (cpk:justify-center on each), which left the greeting floating mid-panel, a blank strip
+            under the input, and the input climbing the panel as replies arrived. The rules in
+            CHAT_LAYOUT above make it a conversation: messages fill the space, the composer stays at
+            the bottom. They target CopilotKit's own class names, so nothing here depends on the
+            app's Tailwind build.
           */}
-          <div
-            className={[
-              "flex min-h-0 flex-1 flex-col",
-              "[&_*[class*='justify-center']]:!justify-start",
-              "[&_*[class*='items-center']:has(>h1)]:!items-start",
-            ].join(" ")}
-          >
-            <div className="flex min-h-0 flex-1 flex-col">
-              <CopilotChat agentId="default" labels={{ welcomeMessageText }} className="h-full min-h-0" />
-              {/* A card the server prepared when the model did not propose one. */}
-              <PendingProposalCards />
-            </div>
+          <div className="flex min-h-0 flex-1 flex-col">
+            <CopilotChat agentId="default" labels={{ welcomeMessageText }} className="h-full min-h-0" />
+            {/* A card the server prepared when the model did not propose one. */}
+            <PendingProposalCards />
           </div>
         </div>
       )}

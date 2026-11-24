@@ -1,5 +1,9 @@
 import { checkCitation } from "../../mcp/citationTools";
 
+// citationTools also imports workspaceReads (which reaches the database at import time) for the
+// registered tool; these two tests exercise the pure checkCitation only.
+jest.mock("../../services/workspaceReads", () => ({}));
+
 const vpn = {
   id: 2,
   title: "Quick Fixes: VPN Not Connecting",

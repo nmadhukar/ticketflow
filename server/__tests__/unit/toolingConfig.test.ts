@@ -174,24 +174,61 @@ describe("tooling config", () => {
     expect(pattern.test("a-ts")).toBe(false);
   });
 
-  it("the Dockerfile CMD and the docker-compose app command run the same three steps in the same order, and exec the server so node is PID 1 (R66)", () => {
-    const steps = (command: string) => command.split("&&").map((s) => s.trim());
+  it("the Dockerfile CMD and the docker-compose app command run the same migration then exec the server so node is PID 1 (R66)", () => {
+    // A step that is wrapped (`if [ "$DB_PUSH" = "1" ]; then ...; fi`) is kept whole: `&&` inside a
+    // condition is not a step boundary.
+    const steps = (command: string) => {
+      const out: string[] = [];
+      let quote = "";
+      let brackets = 0;
+      let start = 0;
+      for (let i = 0; i < command.length; i++) {
+        const c = command[i];
+        if (quote) {
+          if (c === quote) quote = "";
+        } else if (c === '"' || c === "'") quote = c;
+        else if (c === "[") brackets++;
+        else if (c === "]") brackets--;
+        else if (c === "\\" && (command[i + 1] === "\n" || (command[i + 1] === "\r" && command[i + 2] === "\n"))) {
+          // A shell line continuation joins the lines: the step keeps going.
+          i += command[i + 1] === "\r" ? 2 : 1;
+        } else if (c === "&" && command[i + 1] === "&" && brackets === 0) {
+          out.push(command.slice(start, i).trim());
+          start = i + 2;
+          i++;
+        }
+      }
+      out.push(command.slice(start).trim());
+      return out;
+    };
     // `exec` replaces the shell with node: node is PID 1 and receives SIGTERM from `docker stop`
     // (a plain `node ...` as the last step leaves `sh` as PID 1, which does not forward signals).
-    const expected = ["npm run db:migrate-sql", "npm run db:push", "exec node dist/index.js"];
+    const last = "exec node dist/index.js";
 
     // CMD ["sh", "-c", "..."] is a JSON array; take the last CMD instruction.
     const cmdLines = read("Dockerfile").split(/\r?\n/).filter((l) => /^\s*CMD\s/.test(l));
     expect(cmdLines).toHaveLength(1);
     const cmd: string[] = JSON.parse(cmdLines[0].replace(/^\s*CMD\s+/, ""));
     expect(cmd.slice(0, 2)).toEqual(["sh", "-c"]);
-    expect(steps(cmd[2])).toEqual(expected);
+    expect(steps(cmd[2])).toEqual(["npm run db:migrate-sql", "npm run db:push", last]);
 
-    const compose = read("docker-compose.yml").split(/\r?\n/).find((l) => /^\s+command:\s/.test(l));
-    expect(compose).toBeDefined();
-    const composeCommand = /command:\s*sh -c "([^"]+)"/.exec(compose!)?.[1];
+    const readFile = read("docker-compose.yml");
+    const from = readFile.indexOf("\n    command: sh -c");
+    expect(from).toBeGreaterThan(-1);
+    const raw = readFile
+      .slice(from + 1)
+      .replace(/\\\r?\n\s*/g, " ")
+      .split("\n")[0];
+    // Backslash-escaped quotes are for YAML; the shell sees plain quotes.
+    const composeCommand = /command:\s*sh -c "([\s\S]+)"\s*$/.exec(raw.trim())?.[1]?.replace(/\\+"/g, '"');
     expect(composeCommand).toBeDefined();
-    expect(steps(composeCommand!)).toEqual(expected);
+    // The same migrate step, the same exec'd server, and db:push at most once (locally conditional).
+    const composeSteps = steps(composeCommand!);
+    const migrate = (s: string) => /npm run db:migrate-sql/.test(s);
+    const push = (s: string) => /npm run db:push/.test(s);
+    expect(migrate(composeSteps[0])).toBe(true);
+    expect(composeSteps[composeSteps.length - 1]).toBe(last);
+    expect(composeSteps.filter(push)).toHaveLength(1);
   });
 
   it("scripts/test-db.mjs and the integration env helper default to the same database URL", () => {

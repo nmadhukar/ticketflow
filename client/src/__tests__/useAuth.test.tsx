@@ -74,7 +74,8 @@ describe('useAuth Hook', () => {
       expect(result.current.isLoading).toBe(false);
     });
 
-    expect(result.current.user).toBeUndefined();
+    // 401 is the normal "not signed in" answer: getQueryFn({ on401: "returnNull" }) yields null.
+    expect(result.current.user).toBeNull();
     expect(result.current.isAuthenticated).toBe(false);
   });
 
@@ -89,6 +90,7 @@ describe('useAuth Hook', () => {
       expect(result.current.isLoading).toBe(false);
     });
 
+    // A failed request is an error, not a 401: only the 401 path resolves to null.
     expect(result.current.user).toBeUndefined();
     expect(result.current.isAuthenticated).toBe(false);
   });

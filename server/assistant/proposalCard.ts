@@ -42,12 +42,10 @@ export async function ensureProposalCard(
       composeTicketDraft(message, TICKET_CATEGORIES),
     );
     console.error(`[assistant] proposal card ready for ${who.user.id} (${card.proposalId})`);
-  } catch (error) {
+  } catch {
     // A refusal (content guard, validation, an identical draft already proposed) is a normal
     // outcome: the chat still shows the model's answer, and "New ticket" is always available.
-    // Never fail the run over it.
-    console.warn(
-      `proposal card not prepared [${error instanceof Error ? `${error.name}: ${error.message}` : "error"}]`,
-    );
+    // Never fail the run over it, and log nothing about the error: its text can carry the customer's
+    // own message, and the raw-error-log sweep forbids that.
   }
 }

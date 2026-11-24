@@ -380,9 +380,11 @@ describe("AI chat, admin settings, learning and the FAQ cache", () => {
       expect(aiModelMock.totalCalls()).toBe(0);
     });
 
-    it("test connection: a missing OpenRouter key is 503 with the same contract, and nothing is called", async () => {
+    it("test connection: with no provider key configured it is 503 with the same contract, and nothing is called", async () => {
+      // Either key makes the provider "configured" (server/env.ts), so both must go.
       await configureBedrock();
       delete process.env.OPENROUTER_API_KEY;
+      delete process.env.OPENAI_API_KEY;
       const admin = await adminAgent();
       const res = await admin.post("/api/ai/test-connection");
       expect(res.status).toBe(503);

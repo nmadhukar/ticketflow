@@ -38,7 +38,8 @@ describe("AssistantShell", () => {
 
   it("keeps the conversation mounted when closed and reopened", async () => {
     renderShell({ enabled: true, agentId: "support-assistant" });
-    fireEvent.click(screen.getByRole("button", { name: /Support assistant/ }));
+    // The launcher is the app's one "Ask AI" pill for every role (AssistantShell.tsx).
+    fireEvent.click(screen.getByRole("button", { name: /Ask AI/ }));
     expect(await screen.findByText("chat panel")).toBeInTheDocument();
     expect(mounts).toBe(1);
 
@@ -48,7 +49,7 @@ describe("AssistantShell", () => {
     expect(screen.getByText("chat panel")).toBeInTheDocument();
 
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: /Support assistant/ }));
+      fireEvent.click(screen.getByRole("button", { name: /Ask AI/ }));
     });
     expect(dialog).toHaveClass("flex");
     expect(mounts).toBe(1);

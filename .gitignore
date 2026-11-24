@@ -58,3 +58,4 @@ playwright-report/
 /.t/
 /.tmp-*
 /.lint-out.json
+/client/.t/
