@@ -53,3 +53,8 @@ playwright-report/
 .tmp-bootguard-*
 # document extractor build test scratch bundles (server/__tests__/unit/extractChild.build.test.ts)
 .tmp-extract-child-*
+
+# Local scratch scripts and probe output
+/.t/
+/.tmp-*
+/.lint-out.json

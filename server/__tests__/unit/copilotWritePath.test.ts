@@ -1,4 +1,5 @@
 import { CUSTOMER_TOOL_ALLOWLIST, DEFAULT_TRIAGE_TOOL_ALLOWLIST } from "../../mastra/config";
+import { ASSISTANT_PROPOSAL_TOOLS } from "../../assistant/toolPolicy";
 /**
  * A customer's copilot can PROPOSE a write, never perform one.
  *
@@ -36,5 +37,29 @@ describe("triage tool list", () => {
   it("drafts a comment rather than posting one", () => {
     expect(DEFAULT_TRIAGE_TOOL_ALLOWLIST.includes("add_comment")).toBe(false);
     expect(DEFAULT_TRIAGE_TOOL_ALLOWLIST).toContain("check_citation");
+  });
+});
+
+describe("the proposal tools actually reach the model", () => {
+  // The defect this guards, found in the running copilot: both allowlists were reads only. The model
+  // was told to "call propose_ticket in the same turn", was given no propose_ticket, and answered in
+  // words. Nothing proposed meant nothing to render: the chat never showed a card, however correct
+  // the client-side renderers were.
+  it("gives the customer's copilot every proposal its agent may offer", () => {
+    for (const name of ASSISTANT_PROPOSAL_TOOLS["support-assistant"]) {
+      expect({ name, granted: CUSTOMER_TOOL_ALLOWLIST.includes(name) }).toEqual({ name, granted: true });
+    }
+  });
+
+  it("gives staff the comment proposal their instructions name", () => {
+    for (const name of ASSISTANT_PROPOSAL_TOOLS["ticket-assistant"]) {
+      expect({ name, granted: DEFAULT_TRIAGE_TOOL_ALLOWLIST.includes(name) }).toEqual({ name, granted: true });
+    }
+  });
+
+  it("never widens that to a direct write", () => {
+    for (const name of [...CUSTOMER_TOOL_ALLOWLIST, ...DEFAULT_TRIAGE_TOOL_ALLOWLIST]) {
+      expect({ name, direct: DIRECT_WRITES.includes(name) }).toEqual({ name, direct: false });
+    }
   });
 });

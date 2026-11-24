@@ -14,6 +14,7 @@ import { budgetExhausted, defaultUsageDeps, recordRun, type RunContext, type Usa
 import { randomUUID } from "crypto";
 import { registerAssistantAdminRoutes } from "./admin";
 import { registerEvalRunRoutes } from "./evalRuns";
+import { ensureProposalCard } from "./proposalCard";
 import { createSidecarHistoryStatus, type SidecarHistory } from "./sidecarStatus";
 import { map, type Observable } from "rxjs";
 import type { AgentsFactory } from "@copilotkit/runtime/v2";
@@ -195,6 +196,7 @@ const createHandler: CopilotHandlerFactory = async (userId, agentId, env, ending
       // Tokens exist only on a run request (set below); anything else reaching Mastra is refused there.
       const headers: Record<string, string> = agentToken && mcpToken ? { Authorization: `Bearer ${agentToken}`, "X-TicketFlow-MCP-Session": mcpToken } : {};
       const client = new MastraClient({ baseUrl: agentUrl(env), headers });
+      const maxSteps = 8; // both agents: agents/src/mastra/agents/*.ts defaultOptions
       // Staff threads are always prefixed; only the newest turn goes when the sidecar has memory.
       const AgentClass = agentId === STAFF_AGENT ? staffAgentClass(MastraAgent, userId, memoryOn) : MastraAgent;
       const agent = new AgentClass({
@@ -204,6 +206,11 @@ const createHandler: CopilotHandlerFactory = async (userId, agentId, env, ending
         resourceId: `user:${userId}`,
         // Show each tool call as it starts. Safe while no tool suspends (no approvals yet).
         streamServerToolCalls: true,
+        // The step budget the sidecar's agent declares (support-assistant: 8, ticket-assistant: 8).
+        // This is an OPTIMIZATION, not the guardrail: observed runs called 13 lookups in one turn, so
+        // the client's default was clearly not the agent's limit. Kept at the agent's own number so
+        // the chat and Studio agree.
+        maxSteps,
       } as ConstructorParameters<typeof MastraAgent>[0]);
       // Exactly one agent, the caller's. The cast tells CopilotKit two things a computed key
       // cannot: the record is not empty, and MastraAgent is the AbstractAgent the runtime expects
@@ -248,6 +255,18 @@ export function registerAssistantRoutes(app: Express, deps: BridgeDeps = default
         history,
         ...(history ? { historyRetentionDays: status!.retentionDays } : {}),
       });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.get("/api/assistant/proposals/pending", async (req, res, next) => {
+    try {
+      if (!req.isAuthenticated?.() || !req.user) return deny(res, 401, "unauthorized", "Sign in to use the assistant.");
+      const found = assistantFor(req);
+      if (!found) return deny(res, 403, "assistant_unavailable", "The assistant is not available for your account.");
+      const proposals = await import("./proposals");
+      res.json({ proposals: await proposals.pendingProposals(found.user) });
     } catch (error) {
       next(error);
     }
@@ -445,7 +464,23 @@ export function registerAssistantRoutes(app: Express, deps: BridgeDeps = default
               finish({ status: "stopped", errorCategory: "untracked", toolNames: [], proposalCount: 0, stepCount: 0, inputTokens: 0, outputTokens: 0, durationMs: Date.now() - runContext.startedAt.getTime() }),
             );
           }
+
+          // The card a customer must never be left without. Hooked HERE because this block runs
+          // inside the route for a run that was actually started - `res.once('finish')` on the run
+          // response never fired for a streamed AG-UI run, so nothing ran at all. Both events are
+          // used and the guard inside makes the second call a no-op.
+          const proposeIfMissing = () =>
+            ensureProposalCard(found, req.body).catch((error) =>
+              console.error(`assistant proposal fallback failed [${error instanceof Error ? error.name : "error"}]`),
+            );
+          res.once("close", () => void proposeIfMissing());
+          res.once("finish", () => void proposeIfMissing());
+          // Awaited before the model runs: neither close nor finish reached the handler on this
+          // streamed run (verified against the running app), and the card must exist even when the
+          // model never answers - which is the failure being fixed.
+          await proposeIfMissing();
         }
+
         const key = `${found.user.id}:${found.agentId}`;
         let handler = handlers.get(key);
         if (!handler) {
@@ -466,3 +501,4 @@ export function registerAssistantRoutes(app: Express, deps: BridgeDeps = default
     }
   });
 }
+

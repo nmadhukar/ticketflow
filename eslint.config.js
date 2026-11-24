@@ -14,6 +14,11 @@ export default tseslint.config(
       "test-results/**",
       // Scratch folders tests create and remove; one left by a killed run must not fail lint.
       ".tmp-*/**",
+      ".tmp-*",
+      // Local ad-hoc probe scripts (git-ignored, not part of the app).
+      ".t/**",
+      // Design hand-off sample left under the Mastra source folder; nothing imports it.
+      "agents/src/mastra/src/**",
       // The assistant sidecar's `mastra build` output.
       "agents/.mastra/**",
     ],

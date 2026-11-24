@@ -8,6 +8,7 @@
   },
   "scripts": {
     "dev": "tsx server/index.ts",
+    "studio": "node scripts/studio.mjs",
     "build": "vite build && esbuild server/index.ts --platform=node --packages=external --bundle --format=esm --outdir=dist && esbuild server/services/documents/extractChild.mjs --platform=node --packages=external --bundle --format=esm --outfile=dist/documentExtractChild.mjs",
     "start": "node dist/index.js",
     "lint": "eslint .",

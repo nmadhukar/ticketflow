@@ -1,4 +1,4 @@
-import { checkUserMessage } from '../../../../server/assistant/contentGuard.ts';
+import { checkUserMessage } from './contentGuard.ts';
 
 /**
  * The content guard, as a Mastra input processor for the Studio agents.
@@ -8,18 +8,17 @@ import { checkUserMessage } from '../../../../server/assistant/contentGuard.ts';
  * exactly what the copilot chat refuses: abuse, a threat, or a pasted password / API key / card
  * number. Before this, Studio had only a TokenLimiter and answered those messages.
  *
- * The rules are imported, not copied: two lists would drift, and a message refused in one place but
- * answered in the other is worse than no guard. `mastra build` bundles this file, so the import must
- * resolve at build time; agents/tests/content-guard.test.mjs imports it the same way to prove it.
+ * The rules are imported, not copied: this file is the app's own server/assistant/contentGuard.ts,
+ * copied into agents/src/mastra/agents by scripts/sync-content-guard.mjs (both Docker images copy
+ * only this package, so an import reaching above it did not exist in the image at all). The copy is
+ * kept in step by a test, and `npm run check` fails on an empty one.
  *
  * An object is used rather than a Processor subclass so this package needs no extra dependency for a
  * type: the only shape Mastra reads is { id, processInput }.
  */
 export const CONTENT_GUARD_PROCESSOR_ID = 'ticketflow-content-guard';
 
-// The file lives outside this package's tsconfig paths (the sidecar is its own build context); the
-// import resolves at runtime and at bundle time, and agents/tests/content-guard.test.mjs proves it.
-// @ts-expect-error TS2307: see the note above.
+// Same package, so `mastra dev`, `mastra build` and the Docker image all resolve it.
 export const assistantContentFilter = () => ({
   id: CONTENT_GUARD_PROCESSOR_ID,
   async processInput({ messages, abort }: { messages: unknown[]; abort: (reason?: string) => never }) {

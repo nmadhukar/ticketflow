@@ -10,8 +10,58 @@
  * Rendering here, in the copilot's own chat, is what makes the proposals usable: without a card the
  * customer saw "shall I raise a ticket?" with nothing to click.
  */
+import { useEffect, useRef, useState } from "react";
 import { ToolCallStatus } from "@copilotkit/react-core/v2";
-import { ProposalCard, parseProposal } from "./assistant/ProposalCard";
+import { COPILOT_PROPOSAL_RENDERERS } from "./copilotProposalToolNames";
+import { ProposalCard, parseProposal, type ProposalView } from "./assistant/ProposalCard";
+
+/**
+ * The app's own card: a proposal the SERVER prepared, not the model.
+ *
+ * A customer asking for a ticket gets one even when the model does not propose (proposalCard.ts).
+ * There is no tool call to render then, so the popup reads this user's pending proposals and draws
+ * them above the composer. Copied from source: the id must be a real proposal id, and the card's
+ * Confirm is the same request a tool-made card uses.
+ */
+export function PendingProposalCards() {
+  const [proposals, setProposals] = useState<ProposalView[]>([]);
+  const last = useRef<string>("");
+
+  useEffect(() => {
+    let alive = true;
+    const load = async () => {
+      try {
+        const res = await fetch("/api/assistant/proposals/pending", { credentials: "include" });
+        if (!res.ok) return;
+        const body = (await res.json()) as { proposals?: ProposalView[] };
+        if (!alive) return;
+        const list = body.proposals ?? [];
+        // Unchanged between polls: leave the component alone so a half-typed edit is never lost.
+        const key = list.map((p) => p.proposalId).join(",");
+        if (key === last.current) return;
+        last.current = key;
+        setProposals(list);
+      } catch {
+        // Offline or not signed in: nothing to show, and the next poll tries again.
+      }
+    };
+    void load();
+    const timer = window.setInterval(load, 4000);
+    return () => {
+      alive = false;
+      window.clearInterval(timer);
+    };
+  }, []);
+
+  if (proposals.length === 0) return null;
+  return (
+    <div className="border-t px-3 py-2" data-testid="assistant-pending-proposals">
+      {proposals.map((proposal) => (
+        <ProposalCard key={proposal.proposalId} proposal={proposal} />
+      ))}
+    </div>
+  );
+}
 
 /** A tool call whose status the copilot reports for it. */
 interface ToolRender {
@@ -29,8 +79,17 @@ export function ProposalRender({ status, result }: ToolRender) {
   );
 }
 
-/** The tool names the copilot's MCP client namespaces; all three render the same decision card. */
-export const copilotToolRenderers = ["propose_ticket", "propose_comment", "propose_close_ticket"].map((name) => ({
-  name: `ticketflow_${name}`,
+/**
+ * The tool names the copilot's MCP client namespaces; all three render the same decision card.
+ *
+ * ONE renderer per call, not one per agent: CopilotKit matches a renderer by (agentId, name) and
+ * only its built-in card ignores the agent. Without an entry for this agent the proposal call fell
+ * through to the default "tool ran" line, so the customer saw "shall I raise a ticket?" with no
+ * card - the exact thing this file exists to prevent.
+ */
+export const copilotToolRenderers = COPILOT_PROPOSAL_RENDERERS.map(({ agentId, name }) => ({
+  // The MCP client's namespaced name, and the bare one, for whichever layer strips the prefix.
+  agentId,
+  name,
   render: ProposalRender as never,
 }));

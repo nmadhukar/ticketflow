@@ -1,6 +1,6 @@
 import { Agent } from '@mastra/core/agent';
 import { TokenLimiter } from '@mastra/core/processors';
-import { agentModelWithFallback, modelRouterId } from '../config.ts';
+import { agentModelWithFallback } from '../config.ts';
 import { loadRunTools, toolsForAgent } from '../mcp.ts';
 import { staffMemory } from '../storage.ts';
 import { studioMemory } from '../studio-memory.ts';

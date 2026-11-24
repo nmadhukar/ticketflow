@@ -167,9 +167,14 @@ export function isPermittedTool(definition: { name: string; annotations?: { read
  * asks the app's dev-only eval route for a run as the seeded eval user, and caches it until it
  * expires. The app still authorises every tool call as that user, so nothing is widened: the
  * Studio chat sees exactly what the eval user sees.
+ *
+ * Studio's Tools page also lists tools through `withStudioRun` (below), which sets the agent for
+ * the request: `{ agentId: undefined }` there means the page is listing both agents, so both
+ * accounts' tools are loaded, and a page that lists neither is a real failure.
  */
 const STUDIO_RUN_USER = 'eval-staff';
 const STUDIO_CUSTOMER_USER = 'eval-customer';
+const studioToolListing = new AsyncLocalStorage<{ agentId: 'ticket-assistant' | 'support-assistant' | undefined }>();
 /** One run per seeded account: the staff tools and the customer tools are different runs. */
 const studioRuns = new Map<string, { user: TicketFlowUser; expiresAt: number }>();
 
@@ -207,6 +212,17 @@ async function studioRunUser(agentId: 'ticket-assistant' | 'support-assistant' |
 }
 
 /**
+ * A tool run for the REST of the current request, for Studio's tool listing (studio-run.ts).
+ *
+ * Mastra asks for `/api/tools` and `/api/agents/:agentId/tools` on their own routes, where no
+ * agent run exists; this marks the request so `loadRunTools` (which has no RequestContext there)
+ * can discover as the right Studio account. `agentId` undefined means both sides are listed.
+ */
+export function withStudioRun<T>(agentId: 'ticket-assistant' | 'support-assistant' | undefined, work: () => Promise<T>): Promise<T> {
+  return studioToolListing.run({ agentId }, work);
+}
+
+/**
  * The agent whose tools are being loaded right now, while Studio lists them.
  *
  * `loadRunTools` is handed to each Agent as its tool SOURCE, so Mastra calls it with NO request and
@@ -232,16 +248,28 @@ export function toolsForAgent<T>(agentId: 'ticket-assistant' | 'support-assistan
  */
 export async function loadRunTools({ requestContext }: { requestContext?: RequestContext } = {}) {
   // A real run always carries its context; only Studio's tool listing arrives without one, and it
-  // names the agent through toolsForAgent.
-  const user = userFrom(requestContext) ?? (await studioRunUser(pendingAgent));
+  // names the agent through toolsForAgent (the chat) or withStudioRun (the Tools page).
+  const listing = studioToolListing.getStore();
+  const user = userFrom(requestContext) ?? (await studioRunUser(listing?.agentId ?? pendingAgent));
   if (!user) throw new Error('No assistant run on this request; refusing to load TicketFlow tools without one.');
   client ??= createTicketFlowClient();
-  const { definitions, errors } = await discoveryUser.run(user, () => client!.listToolDefinitionsWithErrors());
-  if (errors[SERVER_NAME]) throw new Error(`TicketFlow MCP discovery failed: ${errors[SERVER_NAME]}`);
-  const permitted = Object.values(definitions[SERVER_NAME] ?? {}).filter(isPermittedTool);
+  const permitted = await Promise.all(
+    (listing?.agentId ? [listing.agentId] : listing ? ['ticket-assistant', 'support-assistant'] as const : [pendingAgent]).map(
+      async (agentId) => {
+        // Without an agent named, the chat's request-context user is the only one there is.
+        const as = agentId && agentId !== pendingAgent ? await studioRunUser(agentId) : user;
+        if (!as) return [];
+        const { definitions, errors } = await discoveryUser.run(as, () => client!.listToolDefinitionsWithErrors());
+        if (errors[SERVER_NAME]) throw new Error(`TicketFlow MCP discovery failed: ${errors[SERVER_NAME]}`);
+        return Object.values(definitions[SERVER_NAME] ?? {}).filter(isPermittedTool);
+      },
+    ),
+  );
+  // Both sides share the same MCP surface; one tool name appears once.
+  const unique = new Map(permitted.flat().map((definition) => [definition.name, definition]));
   const tools = Object.fromEntries(
     await Promise.all(
-      permitted.map(async (definition) => {
+      Array.from(unique.values()).map(async (definition) => {
         const tool = await client!.toolFromDefinition({ serverName: SERVER_NAME, definition });
         return [`ticketflow_${definition.name}`, withSanitizedInput(tool, definition.inputSchema)] as const;
       }),

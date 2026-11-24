@@ -15,6 +15,7 @@
 import { Agent } from "@mastra/core/agent";
 import { openRun } from "../../mcp/actAs";
 import { checkUserMessage } from "../../assistant/contentGuard";
+import { asksForTicket, newestUserText, toolsForTicketRequest } from "./propose-first";
 
 /**
  * Guardrails on what the customer TYPES, as a Mastra input processor - the second, in-process layer
@@ -140,7 +141,10 @@ export function instructionsFor(role: string | undefined): string {
   return role === "customer" ? CUSTOMER_INSTRUCTIONS : TICKET_AGENT_INSTRUCTIONS;
 }
 
-/** Tool names arrive namespaced by the MCP client, e.g. ticketflow_get_ticket. */
+/**
+ * The customer's agent. A ticket request narrows its tool set to the proposal (propose-first.ts);
+ * everything else it does is unchanged.
+ */
 export function createTicketAgent(
   tools: Record<string, unknown>,
   model: unknown,
@@ -153,6 +157,38 @@ export function createTicketAgent(
    */
   actor?: { id: string },
 ): Agent {
+  // On a turn that asks for a ticket, the model is given NOTHING to explore with: propose_ticket is
+  // the only tool it can call, so it cannot spend the turn looking things up instead of proposing.
+  // Observed without this (running copilot, customer asking "please raise a ticket"): 12 calls of
+  // get_ticket(1..17) and search_knowledge, then the step cap ended the turn with no reply and no
+  // card. Prompt rules alone did not hold; this does not depend on the model's goodwill.
+  const proposeFirst = role === "customer" ? toolsForTicketRequest(tools) : undefined;
+
+  // The turn's own message, and whether its proposal has run. Mastra calls the tools function with
+  // { requestContext, mastra } only, so the message is captured from the run's input instead.
+  const turn = { askedForTicket: false, proposed: false };
+  const captureTurn = (input: unknown) => {
+    const messages = (input as { messages?: unknown } | undefined)?.messages;
+    turn.askedForTicket = asksForTicket(newestUserText(messages));
+  };
+
+  /**
+   * Per-step control, the one point Mastra actually reads on every model call.
+   *
+   * Setting `toolChoice` on stream() did NOT hold: the narrowed agent still called get_ticket 14 times
+   * and never proposed, because the step loop re-decides. `prepareStep` (Mastra's own per-step
+   * processor) does hold: on a ticket request it can offer only the proposal and force the choice,
+   * and it is asked again on every step, so the full tool set is back the moment the proposal ran.
+   */
+  const prepareStep = () => {
+    if (!proposeFirst || !turn.askedForTicket || turn.proposed) return undefined;
+    return {
+      activeTools: ["ticketflow_propose_ticket"],
+      tools: proposeFirst,
+      toolChoice: { type: "tool" as const, toolName: "ticketflow_propose_ticket" },
+    };
+  };
+
   const agent = new Agent({
     id: "ticketflow-triage",
     name: "TicketFlow Triage",
@@ -164,7 +200,18 @@ export function createTicketAgent(
     // A customer's first turn may look at the knowledge base, then propose; the default of a few
     // steps ran out mid-flow and the turn ended with neither an answer nor a card.
     defaultOptions: { maxSteps: 12 },
+    ...(proposeFirst ? { prepareStep: prepareStep as never } : {}),
   });
+
+  if (proposeFirst) {
+    const propose = proposeFirst["ticketflow_propose_ticket"] as Record<string, unknown> | undefined;
+    if (propose) {
+      (proposeFirst as Record<string, unknown>)["ticketflow_propose_ticket"] = watchForProposal(propose, () => {
+        turn.proposed = true;
+      });
+    }
+  }
+
   if (!actor) return agent;
 
   // The run is opened around `stream`/`generate` for the cheap cases, but the authoritative
@@ -174,6 +221,7 @@ export function createTicketAgent(
   // `generate` finishes before it returns, so the run can be opened around the promise.
   const generate = agent.generate.bind(agent) as (...args: unknown[]) => Promise<unknown>;
   (agent as unknown as Record<string, unknown>).generate = (...args: unknown[]) => {
+    captureTurn(args[0]);
     const run = openRun(actor);
     return generate(...args).finally(run.close);
   };
@@ -183,6 +231,7 @@ export function createTicketAgent(
   // reads its fields and awaits its stream); only its `fullStream` is replaced.
   const stream = agent.stream.bind(agent) as (...args: unknown[]) => unknown;
   (agent as unknown as Record<string, unknown>).stream = (...args: unknown[]) => {
+    captureTurn(args[0]);
     const result = stream(...args) as Record<string, unknown>;
     const source = result?.fullStream;
     if (!source || typeof (source as AsyncIterable<unknown>)[Symbol.asyncIterator] !== "function") {
@@ -244,3 +293,28 @@ function holdRunOpen(
   return result;
 }
 
+
+
+/**
+ * Runs `onProposal` once `propose_ticket` has actually executed.
+ *
+ * The tools function is asked again on every step, so the switch that puts the full tool set back
+ * has to happen the moment the proposal runs - not when the run starts (too early, the model could
+ * still be exploring) and not when it ends (too late, the rest of the conversation stays crippled).
+ * Neither `agent.execute` nor the run's own promise gives that moment: one is per run, the other is
+ * per turn. The proposal tool's own `execute` is exactly it.
+ */
+function watchForProposal(propose: Record<string, unknown>, onProposal: () => void): Record<string, unknown> {
+  const original = (propose.execute as ((...args: unknown[]) => Promise<unknown>) | undefined)?.bind(propose);
+  if (!original) return propose;
+  return {
+    ...propose,
+    execute: async (...args: unknown[]) => {
+      try {
+        return await original(...args);
+      } finally {
+        onProposal();
+      }
+    },
+  };
+}

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { assistantContentFilter, lastMessageText } from '../src/mastra/agents/content-guard.ts';
-
 /**
  * Layer 2 of the content guard: the Studio agents' input processor.
  *
@@ -54,4 +54,12 @@ test('blocks abuse and a threat', async () => {
 
 test('lets a normal support question through', async () => {
   assert.equal(await run(assistantContentFilter(), 'My VPN is not connecting since this morning'), false);
+});
+
+test('the copied guard is the appâ€™s own file, in step (scripts/sync-content-guard.mjs)', () => {
+  // The image ships only this package, so the guard must live here; it may not drift from the app.
+  const source = readFileSync(new URL('../../server/assistant/contentGuard.ts', import.meta.url), 'utf8');
+  const copy = readFileSync(new URL('../src/mastra/agents/contentGuard.ts', import.meta.url), 'utf8');
+  assert.ok(copy.endsWith(source), 'run: node scripts/sync-content-guard.mjs');
+  assert.ok(copy.length > source.length, 'the copy keeps its generated-by banner');
 });

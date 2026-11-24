@@ -12,7 +12,7 @@ import { CopilotChat, CopilotKit } from "@copilotkit/react-core/v2";
 // that skips PostCSS. See the note in vite.config.ts.
 import copilotStyles from "@copilotkit/react-core/v2/styles.css?raw";
 import { CopilotLaunchButton } from "./CopilotLaunchButton";
-import { copilotToolRenderers } from "./CopilotProposalCards";
+import { copilotToolRenderers, PendingProposalCards } from "./CopilotProposalCards";
 
 const STYLE_ELEMENT_ID = "copilotkit-styles";
 
@@ -119,7 +119,7 @@ export function CopilotPopupLazy({ runtimeUrl, role }: { runtimeUrl: string; rol
         <div
           role="dialog"
           aria-label="Ask AI"
-          className="fixed inset-0 z-50 flex flex-col bg-background sm:inset-auto sm:bottom-6 sm:right-6 sm:h-[620px] sm:max-h-[calc(100vh-3rem)] sm:w-[400px] sm:overflow-hidden sm:rounded-xl sm:border sm:shadow-xl"
+          className="fixed inset-0 z-50 flex flex-col bg-background sm:inset-auto sm:right-6 sm:bottom-6 sm:h-[620px] sm:max-h-[calc(100vh-3rem)] sm:w-[420px] sm:overflow-hidden sm:rounded-xl sm:border sm:shadow-xl"
           data-tf-ask-ai-panel=""
         >
           <div className="flex items-center justify-between border-b px-4 py-2">
@@ -136,8 +136,29 @@ export function CopilotPopupLazy({ runtimeUrl, role }: { runtimeUrl: string; rol
               <X aria-hidden="true" className="h-4 w-4" />
             </button>
           </div>
-          <div className="min-h-0 flex-1">
-            <CopilotChat agentId="default" labels={{ welcomeMessageText }} />
+          {/*
+            Chat layout. CopilotChat centres the WHOLE empty state vertically (its welcome block is
+            cpk:items-center cpk:justify-center), which is why the greeting and the input sat in the
+            middle of the panel with a blank strip under them. The welcome block is top-aligned here and
+            the composer stays at the bottom, so the panel reads as a conversation from the first message
+            and the empty space falls between the two where it belongs.
+
+            The selector is written against the cpk: utilities CopilotKit applies, not a class name of
+            its own: [class*='justify-center'] matches beside them at the same specificity, and it only
+            ever matches a centre-aligned block inside this panel.
+          */}
+          <div
+            className={[
+              "flex min-h-0 flex-1 flex-col",
+              "[&_*[class*='justify-center']]:!justify-start",
+              "[&_*[class*='items-center']:has(>h1)]:!items-start",
+            ].join(" ")}
+          >
+            <div className="flex min-h-0 flex-1 flex-col">
+              <CopilotChat agentId="default" labels={{ welcomeMessageText }} className="h-full min-h-0" />
+              {/* A card the server prepared when the model did not propose one. */}
+              <PendingProposalCards />
+            </div>
           </div>
         </div>
       )}

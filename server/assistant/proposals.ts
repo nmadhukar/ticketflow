@@ -1,5 +1,5 @@
 import { createHash } from "crypto";
-import { and, eq, gt, inArray, isNotNull, lt, or } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, isNotNull, lt, or } from "drizzle-orm";
 import { assistantWriteProposals, type AssistantWriteProposal, type User } from "@shared/schema";
 import type { AssistantAgentId } from "@shared/assistant";
 import { db } from "../storage/db";
@@ -214,6 +214,29 @@ const pendingAndLive = (user: User, id: string) =>
     eq(assistantWriteProposals.status, "pending"),
     gt(assistantWriteProposals.expiresAt, new Date()),
   );
+
+/**
+ * The user's own proposals still waiting for a decision, newest first.
+ *
+ * The copilot popup reads this after each answer: when the app prepares the card itself (a customer
+ * asked for a ticket and the model did not propose one - proposalCard.ts), there is no tool call for
+ * CopilotKit to render, so the card is drawn from this list instead.
+ */
+export async function pendingProposals(user: User, limit = 5): Promise<ProposalView[]> {
+  const rows = await db
+    .select()
+    .from(assistantWriteProposals)
+    .where(
+      and(
+        eq(assistantWriteProposals.userId, user.id),
+        eq(assistantWriteProposals.status, "pending"),
+        gt(assistantWriteProposals.expiresAt, new Date()),
+      ),
+    )
+    .orderBy(desc(assistantWriteProposals.createdAt))
+    .limit(limit);
+  return rows.map((row) => view(row));
+}
 
 export async function rejectProposal(user: User, id: string): Promise<DecisionResult> {
   const [row] = await db

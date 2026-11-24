@@ -1,6 +1,7 @@
 import { registerApiRoute } from '@mastra/core/server';
 import { createAssistantAuth } from './auth.ts';
 import { assistantReadiness } from './readiness.ts';
+import { withStudioToolRun } from './studio-run.ts';
 
 /** A usable port from the environment, or the fallback. Never throws on junk. */
 function readPort(raw: string | undefined, fallback: number): number {
@@ -29,6 +30,15 @@ export function createServerConfig(env: NodeJS.ProcessEnv = process.env) {
     // no cross-origin browser request is answered. With auth and no cors option Mastra would
     // reflect any Origin with credentials.
     cors: false as const,
+    middleware: [
+      // Studio's tool second step: GET /api/agents/:agentId/tools, GET /api/tools and the single
+      // tool's schema are answered by Mastra's own routes but list tools OUTSIDE any agent run, so
+      // TicketFlow's discovery would have no run to act for. This makes one for the duration of
+      // the request (studio-run.ts), before those routes answer. A middleware path ends in '*':
+      // '/api/tools/*' does not match the bare /api/tools itself.
+      { path: '/api/tools/*', handler: withStudioToolRun(env) },
+      { path: '/api/agents/:agentId/tools/*', handler: withStudioToolRun(env) },
+    ],
     apiRoutes: [
       // Readiness, beside Mastra's own /health (liveness). Status and setting names only.
       registerApiRoute('/ready', {

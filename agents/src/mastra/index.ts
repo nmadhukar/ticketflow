@@ -14,12 +14,13 @@ import { attachDatasetScorers } from './evaluation/register-dataset-scorers.ts';
 import { workspace } from './workspace.ts';
 import { helpdeskWorkflow } from './workflows/helpdesk-workflow.ts';
 import { observability } from './observability.ts';
+import { listStudioToolsFor } from './tool-listing.ts';
 
 if (startupConfigChecked !== true) throw new Error('[ticketflow-agents] Agents configuration was not checked.');
 
 // Registered under their ids, which are also what the auth route allowlist and the app use.
 export const mastra = new Mastra({
-  agents: { 'support-assistant': supportAssistant, 'ticket-assistant': ticketAssistant },
+  agents: listStudioToolsFor({ 'support-assistant': supportAssistant, 'ticket-assistant': ticketAssistant }),
   // Studio's Scorers and Experiments pages. Deterministic rules, no model call to grade.
   scorers,
   // Studio's MCP page lists the MCP servers given to the instance. This service exposes none of its

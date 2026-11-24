@@ -49,6 +49,11 @@ export interface MastraAgentConfig {
  * identify the owning team, and (only when asked) reply. Deliberately excludes the
  * create/update/delete tools, which shrink the prompt and remove the risk of the agent
  * changing data during a demo.
+ *
+ * propose_comment is the exception at the end: it writes nothing by itself (the user confirms on a
+ * card), and the staff agent's instructions have always told it to post a reply with it - without
+ * the entry here that instruction pointed at a tool the model was never given, so staff chats never
+ * showed a card.
  */
 export const DEFAULT_TRIAGE_TOOL_ALLOWLIST = [
   "get_ticket",
@@ -62,6 +67,7 @@ export const DEFAULT_TRIAGE_TOOL_ALLOWLIST = [
   "list_teams",
   "list_departments",
   "whoami",
+  "propose_comment",
 ];
 
 /**
@@ -72,14 +78,18 @@ export const DEFAULT_TRIAGE_TOOL_ALLOWLIST = [
  * straight to the database, with no card and no confirmation: a customer asked "please raise a
  * ticket" and the copilot answered "I've raised a ticket, your number is TKT-..." having already
  * created it. A write must go through the proposal tools (propose_ticket, propose_comment,
- * propose_close_ticket), which record a draft the customer confirms on a card - so the direct tools
- * are absent from the prompt and the model can only propose.
+ * propose_close_ticket), which record a draft the customer confirms on a card - which is why those
+ * three ARE listed at the end: without them this allowlist narrowed the model to reads only, so it
+ * could not propose anything and the chat never showed a card.
  *
  * Also excluded: every admin/manager-only tool (list_teams, list_users, get_stats) and every staff
  * write (update_ticket, close_ticket, reopen_ticket, delete_ticket, mark_notifications_read). Those
  * are refused by each tool's own rule too; leaving them out keeps the model from even trying.
  * list_routing_options is the customer-safe, names-and-ids-only view the copilot suggests a
  * department/team from.
+ *
+ * ASSISTANT_PROPOSAL_TOOLS (server/assistant/toolPolicy.ts) is the authority on which proposals an
+ * agent may offer; a test keeps that list and this one in step.
  */
 export const CUSTOMER_TOOL_ALLOWLIST = [
   "get_ticket",
@@ -92,6 +102,10 @@ export const CUSTOMER_TOOL_ALLOWLIST = [
   "check_citation",
   "list_routing_options",
   "whoami",
+  // Proposals: a draft the customer confirms on a card. They write nothing by themselves.
+  "propose_ticket",
+  "propose_comment",
+  "propose_close_ticket",
 ];
 
 /** Parse a comma-separated allowlist; "*" or blank means every tool. */

@@ -6,9 +6,20 @@
     "esModuleInterop": true,
     "strict": true,
     "skipLibCheck": true,
-    "types": ["node"],
+    "types": [
+      "node"
+    ],
     "noEmit": true,
     "allowImportingTsExtensions": true
   },
-  "include": ["src/**/*.ts", "scripts/**/*.ts", "../server/assistant/contentGuard.ts"]
+  "include": [
+    "src/**/*.ts",
+    "scripts/**/*.ts",
+    "../server/assistant/contentGuard.ts"
+  ],
+  // The Docker image copies only this package (agents/Dockerfile), so an import that reaches into
+  // a HIGHER folder still type-checks here but does not exist in the image, and `mastra dev`
+  // answered every Studio page with 500 ("Failed to fetch"). The content guard above is the one
+  // deliberate exception, and its own file is copied in beside it.
+  "exclude": ["node_modules"]
 }

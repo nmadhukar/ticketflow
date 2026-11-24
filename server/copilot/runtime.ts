@@ -17,6 +17,8 @@ import type { RequestHandler } from "express";
 import { describeError } from "../http/errors";
 import { readMastraAgentConfig, type MastraAgentConfig } from "../mastra/config";
 import type { CopilotActor } from "../mastra/agents/ticket-agent";
+import { ensureProposalCard } from "../assistant/proposalCard";
+import type { User } from "@shared/schema";
 import type { CopilotKitRuntimeConfig } from "./config";
 import { createContentGuardMiddleware } from "./guard";
 
@@ -54,7 +56,8 @@ function modelSignature(): string {
 function buildOnce(
   config: CopilotKitRuntimeConfig,
   _mastraConfig: MastraAgentConfig,
-  actor: CopilotActor,
+  /** The full signed-in user: its identity scopes the agent, and its id/role make the proposal. */
+  actor: CopilotActor & { user: User },
 ): Promise<BuiltCopilotKit> {
   // The agent is per-user: sharing one build across users would give every later visitor the
   // first visitor's identity. Cached per user, so a returning user does not rebuild the agent,
@@ -111,7 +114,26 @@ function buildOnce(
       activateChannels: false,
     }) as unknown as RequestHandler;
 
-    return { handler, dispose: () => service.disconnect() };
+    // The card a customer must never be left without. THIS is the runtime the browser talks to
+    // (agent "default" on /api/copilotkit); server/assistant/bridge.ts serves a different, second
+    // runtime on a different agent id and is never reached from the popup. Measured without this:
+    // "please raise a ticket" produced 12-14 lookups and no proposal, and the turn ended with no
+    // reply and no card. The app now proposes it itself, through the same proposals.ts code the tool
+    // calls (same validation, guard, audit and 15-minute expiry) - and only after the model's own
+    // turn, so a model that did propose always wins.
+    const withCard: RequestHandler = (req, res, next) => {
+      const mention = req.method === "POST" && /\/run$/.test(req.originalUrl.split("?")[0]);
+      if (mention) {
+        res.once("close", () =>
+          void ensureProposalCard({ user: actor.user, agentId: "support-assistant" }, req.body).catch(
+            (error: unknown) => console.error(`assistant proposal fallback failed [${error instanceof Error ? error.name : "error"}]`),
+          ),
+        );
+      }
+      handler(req, res, next);
+    };
+
+    return { handler: withCard, dispose: () => service.disconnect() };
   })().catch((error) => {
     // A failed build must not be cached: a later request (after the operator fixes
     // the key, say) should be able to try again.
@@ -172,7 +194,7 @@ export function createCopilotKitMiddleware(
       return res.json({ enabled: true, basePath: config.basePath, role: user.role });
     }
 
-    const actor: CopilotActor = { id: user.id, role: user.role };
+    const actor: CopilotActor & { user: User } = { id: user.id, role: user.role, user: user as User };
 
     contentGuard(req, res, () => {
       buildOnce(config, mastraConfig, actor).then(
