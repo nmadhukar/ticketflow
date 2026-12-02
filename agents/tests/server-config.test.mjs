@@ -66,11 +66,19 @@ test('issues name settings, never values', () => {
   assert.equal(text.includes(secret), false);
 });
 
-test('the server answers no cross-origin request and exposes a public /ready', () => {
+test('the server answers no cross-origin request and exposes a public /ready, plus the triage route', () => {
   const config = createServerConfig(VALID_ENV);
   assert.equal(config.cors, false);
   assert.equal(config.port, 4111);
-  assert.deepEqual(config.apiRoutes.map((route) => [route.path, route.method]), [['/ready', 'GET']]);
+  // /triage answers 404 unless MASTRA_TRIAGE_MODEL names a keyed model (triage/route.ts), so it is
+  // registered whatever the environment; VALID_ENV does not enable it.
+  assert.deepEqual(config.apiRoutes.map((route) => [route.path, route.method]), [
+    ['/ready', 'GET'],
+    ['/triage', 'POST'],
+  ]);
+  // /ready is the only one that is public: triage goes through the instance auth.
+  assert.equal(config.apiRoutes[0].requiresAuth, false);
+  assert.notEqual(config.apiRoutes[1].requiresAuth, false);
 });
 
 test('readiness: invalid configuration names settings; otherwise the MCP route decides', async () => {

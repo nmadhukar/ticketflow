@@ -11,7 +11,11 @@
     "build": "mastra build",
     "check": "tsc --noEmit",
     "test": "node --experimental-strip-types --no-warnings --test tests/*.test.mjs",
-    "eval": "node --experimental-strip-types --no-warnings src/mastra/datasets/cli.ts"
+    "eval": "node --experimental-strip-types --no-warnings src/mastra/datasets/cli.ts",
+    "eval:trajectory": "node --experimental-strip-types --no-warnings scripts/preview-evals.ts",
+    "triage:demo": "node --experimental-strip-types --no-warnings scripts/triage-demo.ts",
+    "eval:seed": "node --experimental-strip-types --no-warnings --env-file=.env scripts/seed-scorer-demo.ts",
+    "eval:experiment": "node --experimental-strip-types --no-warnings --env-file=.env scripts/run-demo-experiment.ts"
   },
   "dependencies": {
     "@mastra/core": "1.78.0",

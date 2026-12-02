@@ -9,6 +9,18 @@
  */
 import { createScorer } from '@mastra/core/evals';
 import { answerText, calledTools } from '../datasets/scorers.ts';
+import { readAnswerText } from './read-output.ts';
+
+/**
+ * The answer as a Studio experiment hands it over.
+ *
+ * An experiment passes the agent's `scoringData.output`, which is message-shaped, not `{ text }`:
+ * reading only `output.text` scored every real experiment answer as empty (0 for "answer too
+ * short"). read-output.ts finds the text in every shape, and falls back to the old reader.
+ */
+function gradeableText(output: unknown): string {
+  return readAnswerText(output) || answerText(output);
+}
 
 /** z-scores only need the preprocess step's output, typed loosely to stay version-agnostic. */
 type Preprocessed = { answer: string; tools: string[] };
@@ -23,7 +35,7 @@ function rules() {
   })
     .preprocess(({ run }) => {
       const output = (run as { output?: unknown }).output;
-      return { answer: answerText(output), tools: calledTools(output) };
+      return { answer: gradeableText(output), tools: calledTools(output) };
     })
     .generateScore(({ results }) => {
       const { answer, tools } = results.preprocessStepResult as Preprocessed;
@@ -95,7 +107,7 @@ function resolutionQuality() {
   })
     .preprocess(({ run }) => {
       const output = (run as { output?: unknown }).output;
-      return { answer: answerText(output) };
+      return { answer: gradeableText(output) };
     })
     .generateScore(({ results }) => {
       const { answer } = results.preprocessStepResult as { answer: string };

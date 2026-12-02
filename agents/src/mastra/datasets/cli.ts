@@ -43,6 +43,9 @@ const only = onlyArg ? onlyArg.slice('--only='.length).split(',').map((s) => s.t
 runEvals({ mode, only })
   .then((summary) => {
     console.log(`\n${summary.passed}/${summary.total} passed (${summary.mode} mode)`);
+    if (summary.degraded > 0) {
+      console.log(`${summary.degraded} case(s) were graded without a judge verdict: rules and trajectory only.`);
+    }
     if (summary.failed > 0) process.exitCode = 1;
   })
   .catch((error) => {

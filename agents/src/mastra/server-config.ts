@@ -2,6 +2,7 @@ import { registerApiRoute } from '@mastra/core/server';
 import { createAssistantAuth } from './auth.ts';
 import { assistantReadiness } from './readiness.ts';
 import { withStudioToolRun } from './studio-run.ts';
+import { createTriageRoute } from './triage/route.ts';
 
 /** A usable port from the environment, or the fallback. Never throws on junk. */
 function readPort(raw: string | undefined, fallback: number): number {
@@ -49,6 +50,8 @@ export function createServerConfig(env: NodeJS.ProcessEnv = process.env) {
           return c.json(readiness, readiness.status === 'ready' ? 200 : 503);
         },
       }),
+      // Structured triage (triage/route.ts). 404 unless MASTRA_TRIAGE_MODEL names a keyed model.
+      createTriageRoute(env),
     ],
   };
 }

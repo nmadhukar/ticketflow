@@ -65,6 +65,14 @@ services:
       ASSISTANT_MODEL_FALLBACK: ${ASSISTANT_MODEL_FALLBACK:-gpt-4.1-mini}
       OPENAI_API_KEY: ${OPENAI_API_KEY}
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      # Structured triage (agents/src/mastra/triage/): the triage-agent and its route exist only when
+      # this names a keyed model. agents/.env is excluded from the image (.dockerignore), so the
+      # switch has to be given here or Studio's Agents page would never list it. The image also has
+      # to be REBUILT, not restarted, for new src/ files to reach it.
+      MASTRA_TRIAGE_MODEL: ${MASTRA_TRIAGE_MODEL:-openai/gpt-4o-mini}
+      # The LLM judges' model (empty = the agent's own model). Studio's Scorers page lists the judges
+      # either way; `none` makes them report not-scorable instead of calling a model.
+      ASSISTANT_JUDGE_MODEL: ${ASSISTANT_JUDGE_MODEL:-}
       # The assistant DB role's URL (assistant's own role + `mastra` schema), same as the app's
       # MASTRA_DATABASE_URL. Never the app's DATABASE_URL.
       # Inside the network the port is 5432 and the host is the service name; .env carries

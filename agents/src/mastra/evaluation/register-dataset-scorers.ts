@@ -1,5 +1,5 @@
 /**
- * Pins the deterministic scorers on the evaluation dataset, so an experiment started from Studio's
+ * Pins the scorers on the evaluation dataset, so an experiment started from Studio's
  * Experiments page produces SCORES instead of empty rows.
  *
  * Why it was empty: an experiment only scores an item when a scorer is resolved for it. Mastra's
@@ -17,8 +17,23 @@
 
 export const EVAL_DATASET_NAME = 'ticketflow-assistant-evals';
 
+/**
+ * Scorer ids that only exist when ASSISTANT_JUDGE_MODEL is a model: with it set to `none` the
+ * judges are not registered (evaluation/judges.ts), and pinning them would make an experiment
+ * resolve a scorer that is not there.
+ */
+export const JUDGE_SCORER_IDS = ['tone-judge', 'grounding-judge', 'hallucination-judge'] as const;
+
 /** The scorer ids index.ts registers, in the order an experiment should show them. */
-export const EVAL_SCORER_IDS = ['helpdesk-rules', 'grounded-in-tools', 'resolution-quality'];
+export const EVAL_SCORER_IDS = [
+  'helpdesk-rules',
+  'grounded-in-tools',
+  'resolution-quality',
+  'tool-sequence',
+  'tone-judge',
+  'grounding-judge',
+  'hallucination-judge',
+];
 
 type DatasetRecordLike = { id?: string; name?: string; scorerIds?: string[] | null };
 type DatasetLike = {
@@ -33,6 +48,8 @@ type DatasetLike = {
 export async function attachDatasetScorers(datasets: {
   list: () => Promise<{ datasets: Array<{ id: string; name: string }> }>;
   get: (args: { id: string }) => Promise<DatasetLike>;
+  /** The scorers this instance actually registered (mastra.listScorers, or index.ts's registry). */
+  available?: () => Promise<Iterable<string>> | Iterable<string>;
 }): Promise<string | null> {
   const listed = await datasets.list();
   const found = listed.datasets.find((dataset) => dataset.name === EVAL_DATASET_NAME);
@@ -41,9 +58,13 @@ export async function attachDatasetScorers(datasets: {
   const dataset = await datasets.get({ id: found.id });
   if (typeof dataset.update !== 'function') return found.id;
 
+  // Only ids the instance registered: an experiment cannot resolve a scorer that does not exist.
+  const registered = datasets.available ? new Set(await datasets.available()) : null;
+  const wanted = EVAL_SCORER_IDS.filter((id) => !registered || registered.has(id));
+
   const details = typeof dataset.getDetails === 'function' ? await dataset.getDetails() : {};
   const current = Array.isArray(details.scorerIds) ? details.scorerIds : [];
-  const missing = EVAL_SCORER_IDS.filter((id) => !current.includes(id));
+  const missing = wanted.filter((id) => !current.includes(id));
   if (missing.length === 0) return found.id;
 
   // The full list replaces the old one: an id already attached is kept in place, and the new ones

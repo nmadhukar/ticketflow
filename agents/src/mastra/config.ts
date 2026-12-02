@@ -12,6 +12,22 @@ export const PROVIDER_KEYS = {
 } as const;
 export type ModelProvider = keyof typeof PROVIDER_KEYS;
 
+/**
+ * The key for a model id, falling back to the other provider's key when it is the only one set (the
+ * rule server/services/ai/modelProvider.ts already applies): one pasted key still works.
+ */
+export function apiKeyForModel(modelId: string, env: NodeJS.ProcessEnv = process.env): string | undefined {
+  const provider: ModelProvider = modelId.includes('/') && !/^(gpt-|chatgpt-|o[1-9]([-.]|$))/i.test(modelId) ? 'openrouter' : 'openai';
+  const own = trimmed(env, PROVIDER_KEYS[provider]);
+  const other = trimmed(env, PROVIDER_KEYS[provider === 'openai' ? 'openrouter' : 'openai']);
+  return own || other || undefined;
+}
+
+/** True when some key would answer a call to this model. Never returns the key itself. */
+export function isModelKeyConfigured(modelId: string, env: NodeJS.ProcessEnv = process.env): boolean {
+  return apiKeyForModel(modelId, env) !== undefined;
+}
+
 export const DEFAULT_PROVIDER: ModelProvider = 'openrouter';
 /** The provider's own model id (OpenRouter: "vendor/model"). */
 export const DEFAULT_MODEL = 'openai/gpt-5-mini';
@@ -94,6 +110,20 @@ export const DEFAULT_HISTORY_RETENTION_DAYS = 30;
 export function readRetentionDays(env: NodeJS.ProcessEnv = process.env): number {
   const raw = trimmed(env, 'ASSISTANT_HISTORY_RETENTION_DAYS');
   return raw ? Number(raw) : DEFAULT_HISTORY_RETENTION_DAYS;
+}
+
+/**
+ * The model an LLM judge grades with (evaluation/judges.ts). A judge is an ordinary agent hop, so
+ * it must be a `provider/model` id the sidecar's own provider can serve; the default is the agent's
+ * own model, which is always configured. `..._JUDGE_MODEL=none` turns every judge off: the
+ * deterministic scorers keep grading, and nothing is spent on a second model call.
+ */
+export function readJudgeModel(env: NodeJS.ProcessEnv = process.env, agentId: AgentId = 'ticket-assistant'): string | null {
+  const raw = trimmed(env, 'ASSISTANT_JUDGE_MODEL');
+  if (raw.toLowerCase() === 'none' || raw.toLowerCase() === 'off') return null;
+  // A bad value falls back to the agent's model instead of stopping the service: a judge is an
+  // eval-time extra, and the deterministic scorers do not depend on it.
+  return raw && MODEL_FORMAT.test(raw) ? raw : modelRouterId(agentId, env);
 }
 
 /** Current ASSISTANT_AGENT_SECRET first, then the previous one during a rotation. */

@@ -59,3 +59,6 @@ playwright-report/
 /.tmp-*
 /.lint-out.json
 /client/.t/
+# Scratch output from the agents' demo scripts (npm run eval:seed and friends)
+/agents/seed-out.txt
+/agents/seed-dbg.txt

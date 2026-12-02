@@ -91,6 +91,8 @@ Open `http://localhost:4111`. Ctrl/Cmd+K = command palette (jump to any agent/wo
 ### 1.9 Evaluation → Scorers
 - **What:** registered scorers + every score they produced (value, reason, input, output).
 - **Why:** automated answer quality; a bad score links straight to the trace and can be saved as a dataset item.
+- **In your repo:** seven scorers are registered (`agents/src/mastra/index.ts`). Three rule-based (`helpdesk-rules`, `grounded-in-tools`, `resolution-quality`), one trajectory scorer (`tool-sequence`: read before propose, one card, no tool loops), and three LLM judges (`tone-judge`, `grounding-judge`, `hallucination-judge`). The judges use `ASSISTANT_JUDGE_MODEL` (default: the agent's own model; `none` turns them off and leaves the deterministic scorers working).
+- **In the eval runner:** `npm run eval -- --live` grades every case with the rule scorers, the trajectory scorer and the judges. A judge that cannot run is reported as skipped (`[judge skipped]`) instead of failing the case, so a green run never hides a judge that never ran.
 
 ### 1.10 Evaluation → Datasets
 - **What:** versioned test cases (input + ground truth), import CSV/JSON, pin versions.

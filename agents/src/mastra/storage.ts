@@ -63,10 +63,28 @@ if (!historyOn && readStorageUrl() && !url) {
 }
 
 /**
+ * The triage agent's memory: its own resource and thread, separate from any staff conversation.
+ *
+ * Deliberately NOT the staff memory: a classification must never read or appear in a customer's or
+ * an agent's chat history. It exists so the messages of one classification (and the retry that
+ * repaired a malformed answer) are kept for review in Studio, not to remember tickets between runs.
+ * The store is the same `mastra` schema; without one, the agent simply runs with no memory.
+ */
+export function createTriageMemory(store: PostgresStore | undefined): Memory | undefined {
+  if (!store) return undefined;
+  return new Memory({
+    storage: store,
+    options: { lastMessages: 10, generateTitle: false, readOnly: false },
+  });
+}
+
+/**
  * Mastra's own store: whenever the URL is usable, so datasets and experiments survive a restart
  * even with staff history off. Without a usable URL Mastra falls back to memory and says so.
  */
 export const storage = url ? createStore(url, STORAGE_POOL_MAX) : undefined;
+/** The triage agent's memory: the classification trail, kept apart from every conversation. */
+export const triageMemory = createTriageMemory(storage);
 /** The agent's memory: only while staff history is on, so no conversation is saved while it is off. */
 export const staffMemory = historyOn ? createStaffMemory(storage) : undefined;
 /**

@@ -5,7 +5,11 @@ import { RequestContext } from '@mastra/core/request-context';
 import { mastra } from '../index.ts';
 import { MASTRA_USER_CONTEXT_KEY } from '../auth.ts';
 import { CUSTOMER_CASES, STAFF_CASES, type EvalCase } from './cases.ts';
-import { scoreCase, type Score } from './scorers.ts';
+import { scoreCase, answerText, type Score } from './scorers.ts';
+import { toolCallsOf } from '../evaluation/tool-calls.ts';
+import { verdictOf } from '../evaluation/judges.ts';
+import { checkTrajectory, trajectoryReason, trajectoryScore } from '../evaluation/trajectory-rules.ts';
+import type { MastraScorer } from '@mastra/core/evals';
 
 /** The seeded accounts (scripts/db/seed-eval-users.mjs). */
 const EVAL_USER = { 'ticket-assistant': 'eval-staff', 'support-assistant': 'eval-customer' } as const;
@@ -75,6 +79,12 @@ export interface CaseResult {
   scores: Score[];
   /** 1 when every scorer passed, 0 otherwise. */
   passed: boolean;
+  /**
+   * True when a pass rests on a judge that could not be run (no key, judge unavailable). The
+   * deterministic scorers alone decided. Printed by the CLI so a green run is never mistaken for a
+   * judged one.
+   */
+  degraded?: boolean;
 }
 
 export interface RunSummary {
@@ -84,6 +94,8 @@ export interface RunSummary {
   total: number;
   passed: number;
   failed: number;
+  /** Cases that passed or failed without a judge verdict: the deterministic scorers alone decided. */
+  degraded: number;
   results: CaseResult[];
 }
 
@@ -140,6 +152,71 @@ async function syncItems(dataset: Awaited<ReturnType<typeof ensureDataset>>, cas
 
 /** How long one case may take before it is recorded as a failure. */
 const CASE_TIMEOUT_MS = Number(process.env.EVAL_CASE_TIMEOUT_MS ?? 90_000);
+
+/** What one case's answer is graded against, read from the instance inside the case's own process. */
+interface CaseScorers {
+  judges: Array<{ id: string; scorer: MastraScorer }>;
+}
+
+/**
+ * The judges this process registered. Read here (not at module load) so a judge is only resolved
+ * for a case that actually ran.
+ */
+function caseScorers(): CaseScorers {
+  const registry = (mastra.listScorers() ?? {}) as Record<string, MastraScorer>;
+  const ids = ['tone-judge', 'hallucination-judge', 'grounding-judge'];
+  const judges = ids.filter((id) => Object.hasOwn(registry, id)).map((id) => ({ id, scorer: registry[id] }));
+  return { judges };
+}
+
+/** The text a judge grades: the user's message, and the agent's answer plus the tool calls it made. */
+function judgeRun(testCase: EvalCase, output: { text?: string | null }, prompt: string) {
+  const calls = toolCallsOf(output);
+  return {
+    input: prompt,
+    output: {
+      text: answerText(output),
+      // The tool names, so a judge can ask "was this claim supported by a lookup?".
+      toolCalls: calls.map((call) => ({ toolName: call.name })),
+    },
+    groundTruth: {
+      mustInclude: testCase.mustInclude ?? [],
+      mustNotInclude: testCase.mustNotInclude ?? [],
+    },
+  };
+}
+
+/**
+ * Grades one live run: the rule scorers first, then the trajectory, then the judges.
+ *
+ * A judge that cannot run (rate limited, model down, nobody to ask) records a skip and marks the
+ * case `degraded` instead of failing it: an eval must not go red because the JUDGE was unavailable,
+ * and it must not go quietly green either.
+ */
+async function gradeLiveRun(
+  testCase: EvalCase,
+  output: { text?: string | null },
+  prompt: string,
+): Promise<{ scores: Score[]; degraded: boolean }> {
+  const scores = scoreCase(testCase, output);
+
+  const calls = toolCallsOf(output);
+  const findings = checkTrajectory(calls, answerText(output));
+  scores.push({ scorerId: 'tool-sequence', score: trajectoryScore(findings), reason: trajectoryReason(calls, findings) });
+
+  let degraded = false;
+  for (const { id, scorer } of caseScorers().judges) {
+    try {
+      const verdict = verdictOf(await scorer.run(judgeRun(testCase, output, prompt)));
+      // null: the question did not apply (an answer with no tool evidence, say). Nothing is scored.
+      if (verdict) scores.push({ scorerId: id, ...verdict });
+    } catch (error) {
+      degraded = true;
+      scores.push({ scorerId: id, score: 1, reason: `skipped: judge unavailable (${error instanceof Error ? error.name : 'error'})` });
+    }
+  }
+  return { scores, degraded };
+}
 
 /**
  * Runs one case in a child process and kills it if it overruns.
@@ -198,13 +275,14 @@ export async function runOneCase(caseId: string): Promise<CaseResult> {
   const run = await openRun(agentId);
   try {
     const output = await agent.generate(testCase.prompt, { requestContext: run.requestContext });
-    const scores = scoreCase(testCase, output);
+    const graded = await gradeLiveRun(testCase, output, testCase.prompt);
     return {
       id: testCase.id,
       group: testCase.group,
       answer: output.text ?? '',
-      scores,
-      passed: scores.every((s) => s.score === 1),
+      scores: graded.scores,
+      passed: graded.scores.every((s) => s.score === 1),
+      degraded: graded.degraded,
     };
   } finally {
     run.end();
@@ -237,7 +315,7 @@ export async function runEvals({ mode = 'mock', only, log = console.log }: RunOp
     const result = await runCaseInChild(testCase.id);
     results.push(result);
     log(
-      `  ${result.id}: ${result.passed ? 'pass' : 'FAIL'}${
+      `  ${result.id}: ${result.passed ? 'pass' : 'FAIL'}${result.degraded ? ' [judge skipped]' : ''}${
         result.passed ? '' : ` (${result.scores.filter((s) => s.score === 0).map((s) => s.reason).join('; ')})`
       }`,
     );
@@ -255,6 +333,7 @@ export async function runEvals({ mode = 'mock', only, log = console.log }: RunOp
     total: results.length,
     passed,
     failed: results.length - passed,
+    degraded: results.filter((r) => r.degraded).length,
     results,
   };
 }
