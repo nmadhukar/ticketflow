@@ -117,9 +117,9 @@ describe("assistant MCP surface", () => {
   });
 
   it("leaves the public server's tool list unchanged", async () => {
-    // 33 since check_citation joined the read tools (the RAG citation gate: the agent verifies
-    // its steps against a published article before sending them).
+    // 34 since check_duplicate joined the read tools (the duplicate detector's read half: is this
+    // ticket a duplicate of another live ticket of the same customer?).
     const { tools } = await listFor(createMcpServer({ id: "u1", role: "agent" } as never));
-    expect(tools).toHaveLength(33);
+    expect(tools).toHaveLength(34);
   });
 });

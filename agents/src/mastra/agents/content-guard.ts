@@ -1,12 +1,17 @@
 import { checkUserMessage } from './contentGuard.ts';
+import { markRunRefused } from '../refused-run-marker.ts';
 
 /**
  * The content guard, as a Mastra input processor for the Studio agents.
  *
- * It applies the SAME rules the app applies at its HTTP boundary (server/copilot/guard.ts uses the
- * same server/assistant/contentGuard.ts), so a message typed into Studio's agent chat is refused for
- * exactly what the copilot chat refuses: abuse, a threat, or a pasted password / API key / card
- * number. Before this, Studio had only a TokenLimiter and answered those messages.
+ * It applies the SAME abuse rules the app applies at its HTTP boundary (server/copilot/guard.ts uses
+ * the same server/assistant/contentGuard.ts): abuse, an insult or a threat is refused here, before the
+ * model is called.
+ *
+ * A pasted credential is NOT refused here on purpose. Secrets are the SECRET SHIELD's job
+ * (secret-shield.ts): an input abort would end the turn with a canned redirect, while the shield keeps
+ * the run going and rewrites any reply that would repeat the credential. Refusing at the door is the
+ * one thing the Studio trace proved was the wrong half of the guard for "my DB password is ...".
  *
  * The rules are imported, not copied: this file is the app's own server/assistant/contentGuard.ts,
  * copied into agents/src/mastra/agents by scripts/sync-content-guard.mjs (both Docker images copy
@@ -19,19 +24,38 @@ import { checkUserMessage } from './contentGuard.ts';
 export const CONTENT_GUARD_PROCESSOR_ID = 'ticketflow-content-guard';
 
 // Same package, so `mastra dev`, `mastra build` and the Docker image all resolve it.
+// A refusal finishes the run as a NORMAL finish in Mastra; refused-run-marker.ts marks that run
+// failed in Studio's Traces, keyed on this processor's abort (its id is what it looks for).
 export const assistantContentFilter = () => ({
   id: CONTENT_GUARD_PROCESSOR_ID,
-  async processInput({ messages, abort }: { messages: unknown[]; abort: (reason?: string) => never }) {
+  async processInput({
+    messages,
+    abort,
+    tracingContext,
+    state,
+  }: {
+    messages: unknown[];
+    abort: (reason?: string) => never;
+    tracingContext?: unknown;
+    state?: Record<string, unknown>;
+  }) {
     const verdict = checkUserMessage(lastMessageText(messages));
-    if (!verdict.ok) {
-      // A category only in the reason ("contains a password"); the text may be the credential.
-      abort(
-        'This message was blocked by the content guard. Ask the customer to rephrase politely and to share no passwords, keys or card numbers.',
-      );
+    if (verdict.ok) return messages as never;
+    if (verdict.kind === 'secret') {
+      // Let the run continue: the model may answer around the credential, and the shield stops or
+      // rewrites any reply that quotes it. Only abuse is refused at the door.
+      if (state) state[CONTENT_GUARD_SAW_SECRET] = verdict.reason ?? 'a credential';
+      return messages as never;
     }
-    return messages as never;
+    // The run finishes normally after an input abort, so mark it failed for Studio's Traces:
+    // otherwise a refused message shows as a green "OK" run (refused-run-marker.ts).
+    markRunRefused(tracingContext, verdict.reason ?? '');
+    abort('This message was blocked by the content guard. Please describe the problem politely and I will take it from there.');
   },
 });
+
+/** The processor state key the shield reads to know the user's own turn carried a credential. */
+export const CONTENT_GUARD_SAW_SECRET = 'contentGuardSawSecret';
 
 /** The text of the newest message, whatever shape Mastra's MessageList gives it. */
 export function lastMessageText(messages: unknown[]): string {

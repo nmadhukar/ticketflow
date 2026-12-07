@@ -400,6 +400,13 @@ export default function TicketDetail({ ticketId, onClose }: TicketDetailProps) {
                 <Badge className={getPriorityColor(ticket.priority)}>
                   {ticket.priority}
                 </Badge>
+                {/* Real-time duplicate detection (server/services/tickets/duplicateDetector.ts): the
+                    newer report points at the ticket that tracks the same issue. */}
+                {typeof (ticket as { duplicateOf?: unknown }).duplicateOf === "string" && (
+                  <Badge variant="secondary" title="This ticket is linked to the main ticket for the same issue">
+                    Duplicate of {(ticket as { duplicateOf: string }).duplicateOf}
+                  </Badge>
+                )}
               </div>
               <h3 className="text-lg font-semibold">{ticket.title}</h3>
               <p className="text-muted-foreground">{ticket.description}</p>

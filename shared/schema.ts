@@ -262,6 +262,11 @@ export const tasks = pgTable("tasks", {
   // A customer's SUGGESTED owner on create (the copilot's routeId). Kept beside the assignment
   // so routing can see what they asked for while still deciding the final team itself.
   suggestedTeamId: integer("suggested_team_id").references(() => teams.id),
+  // Duplicate detection (server/services/tickets/duplicateDetector.ts): when a customer reports the
+  // same problem twice, the newer ticket points at the ticket that tracks it. Both are set together,
+  // and parentTicketId only ever names another ticket of the SAME creator.
+  parentTicketId: integer("parent_ticket_id"),
+  duplicateOf: varchar("duplicate_of", { length: 20 }), // the parent's ticket number, for the UI
   createdBy: varchar("created_by")
     .references(() => users.id)
     .notNull(),
@@ -273,7 +278,11 @@ export const tasks = pgTable("tasks", {
   tags: text("tags").array(), // Array of tags for better categorization
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
-});
+}, (table) => [
+  // Declared here so drizzle-kit push agrees with migration 0037; otherwise push drops them.
+  index("tasks_parent_ticket_id_idx").on(table.parentTicketId),
+  index("tasks_created_by_status_idx").on(table.createdBy, table.status),
+]);
 
 // Task comments/notes
 export const taskComments = pgTable("task_comments", {

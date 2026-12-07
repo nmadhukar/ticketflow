@@ -18,6 +18,7 @@ import { toCommentDTO, toTicketDTO, type CommentDTO, type TicketDTO } from "./se
 import { TicketError, guard } from "./ticketError";
 import { defaultTriageAssignment } from "./triage";
 import { HttpError } from "../../http/errors";
+import { findDuplicate } from "./duplicateDetector";
 
 export { TicketError } from "./ticketError";
 export type { TicketDTO, CommentDTO } from "./serializers";
@@ -284,6 +285,30 @@ export async function getTicketHistory(user: User, id: number) {
       ...h,
       user: h.user ? projectUserForViewer(user, h.user) : undefined,
     }));
+  });
+}
+
+/**
+ * Whether a ticket is a duplicate of another LIVE ticket of the same customer (the same rule the
+ * create chain uses: server/services/tickets/duplicateDetector.ts). Read-only, and the "ticket" it
+ * points at is always one of this customer's own rows, so it can never name another customer's
+ * ticket. A chip in the UI, or a model deciding what to do next, can trust this answer.
+ */
+export async function getDuplicateStatus(
+  user: User,
+  id: number
+): Promise<{ isDuplicate: boolean; parentTicketNumber: string | null; similarity: number }> {
+  assertId(id);
+  return guard(async () => {
+    await assertTaskAccess(user, id);
+    const task = await storage.getTask(id);
+    if (!task) throw new TicketError("NOT_FOUND", "Ticket not found");
+    const linked = (task as { duplicateOf?: string | null }).duplicateOf ?? null;
+    if (linked) return { isDuplicate: true, parentTicketNumber: linked, similarity: 1 };
+    const match = await findDuplicate(task);
+    return match
+      ? { isDuplicate: true, parentTicketNumber: match.parent.ticketNumber, similarity: match.similarity }
+      : { isDuplicate: false, parentTicketNumber: null, similarity: 0 };
   });
 }
 

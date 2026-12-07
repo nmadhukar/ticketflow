@@ -65,6 +65,7 @@ describe("MCP tools/list", () => {
         "mark_notifications_read",
         "list_activity",
         "get_ticket_history",
+        "check_duplicate",
         "search_documents",
         "get_document",
         "check_citation",
@@ -79,7 +80,7 @@ describe("MCP tools/list", () => {
         "update_knowledge_article",
       ].sort()
     );
-    expect(tools).toHaveLength(33);
+    expect(tools).toHaveLength(34);
     for (const t of tools) {
       expect(typeof t.description).toBe("string");
       expect((t.description ?? "").length).toBeGreaterThan(10);
@@ -258,3 +259,5 @@ describe("MCP tools/list", () => {
     expect(JSON.parse(text).code).toBe("INTERNAL");
   });
 });
+
+

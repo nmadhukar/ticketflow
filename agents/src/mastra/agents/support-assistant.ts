@@ -5,6 +5,7 @@ import { loadRunTools, toolsForAgent } from '../mcp.ts';
 import { FORMAT_RULES, SAFETY_RULES } from './rules.ts';
 import { studioMemory } from '../studio-memory.ts';
 import { assistantContentFilter } from './content-guard.ts';
+import { secretShield } from './secret-shield.ts';
 
 /**
  * The customer's assistant. Customers see only their own tickets: the app runs every tool as the
@@ -94,7 +95,11 @@ Never describe other customers' tickets, internal notes, or anything about staff
   defaultOptions: { maxSteps: 8 },
   // Studio's Processors page lists these (ticket-assistant.ts explains why).
   inputProcessors: [assistantContentFilter() as never, new TokenLimiter(30000)],
-  outputProcessors: [new TokenLimiter(8000)],
+  // Secret shield first, as in ticket-assistant.ts: a reply that would carry a password, key or card
+  // number is held back before it can become a proposal, and re-drafted once without it.
+  outputProcessors: [secretShield() as never, new TokenLimiter(8000)],
+  // One clean retry for the shield's tripwire. Unset means Mastra treats a retry as a stop.
+  maxProcessorRetries: 1,
   // Never remembered in production: a customer's conversation is not saved. A local Studio demo is
   // the one exception, so the three walk-through scenarios can be shown one after another without
   // retyping them (studio-memory.ts); that memory belongs to the seeded eval account, not a

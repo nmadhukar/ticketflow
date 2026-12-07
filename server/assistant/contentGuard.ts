@@ -69,7 +69,18 @@ const SECRET_PATTERNS: Array<[RegExp, string]> = [
   [/\bghp_[A-Za-z0-9]{20,}/, "an access token"],
   [/\bxox[baprs]-[A-Za-z0-9-]{10,}/, "an access token"],
   [/\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/, "a JSON web token"],
-  [/(?:password|passwd|pwd)\s*(?:is|:|=)\s*\S{3,}/i, "a password"],
+  // A JWT cut short (header.expiry.payload, no signature segment) and an Authorization header.
+  [/\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/, "a JSON web token"],
+  [/\bauthorization\s*:\s*(?:bearer|basic|token)\s+\S{8,}/i, "an authorization header"],
+  // AWS access key id (AKIA...) and its secret. Both are what a customer pastes when
+  // "I am getting an auth error with AWS_ACCESS_KEY_ID=..."; neither was matched before, so that
+  // message reached the model and the reply could quote it back.
+  [/\b(?:AKIA|ASIA|AIDA|AROA|ANPA|ANVA|AIPA)[A-Z0-9]{16}\b/, "an AWS access key"],
+  [/\bAWS_SECRET_ACCESS_KEY\s*[=:]\s*\S{8,}/i, "an AWS secret key"],
+  // A connection string with the password inline: postgresql://user:SECRET@host, mysql, redis, amqp...
+  // This is how a database password reaches a support chat, and it was not matched before.
+  [/\b[a-z][a-z0-9+.-]*:\/\/[^\s:/@]+:[^\s@/]{3,}@/i, "a connection string with a password"],
+  [/(?:password|passwd|pwd)[\s:*_-]*(?:is|:|=)[\s:*_`"]*\S{3,}/i, "a password"],
   // A card number: 13-19 digits, optionally grouped. Requires no other digit next to it.
   [/(?<!\d)(?:\d[ -]?){13,19}(?!\d)/, "a card number"],
 ];

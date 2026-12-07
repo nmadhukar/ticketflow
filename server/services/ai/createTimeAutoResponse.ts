@@ -42,6 +42,14 @@ export async function runCreateTimeAutoResponse(
 ): Promise<void> {
   try {
     const settings = await getAISettings();
+    // A duplicate has already been linked to the ticket that tracks the same issue and given its one
+    // reply (server/services/tickets/duplicateDetector.ts). A second answer here would contradict it
+    // and leave the customer with two threads for one problem, so this path stops after routing.
+    if (task.duplicateOf) {
+      console.log(`AI create-time for ticket ${task.id}: skipped (duplicate of ${task.duplicateOf})`);
+      await routeIfNoReply(task, actionBaseUrl);
+      return;
+    }
     // Say WHY the agent did nothing. A silent return here used to look exactly like "the AI ran
     // and found nothing", which is impossible to tell apart from the ticket staying open.
     // The key belongs to the configured model's provider (modelProvider.ts): an OpenAI id is

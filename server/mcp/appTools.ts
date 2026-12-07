@@ -3,7 +3,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { User } from "@shared/schema";
 import { storage } from "../storage";
 import { normalizeRole } from "../permissions/roles";
-import { LIST_MAX_LIMIT, getTicketHistory, resolveTicketId } from "../services/tickets/ticketService";
+import { LIST_MAX_LIMIT, getDuplicateStatus, getTicketHistory, resolveTicketId } from "../services/tickets/ticketService";
 import { guard } from "../services/tickets/ticketError";
 import {
   getReadableKnowledgeArticle,
@@ -284,6 +284,20 @@ export function registerAppTools(server: McpServer, user: User): void {
       runTool(async () => {
         const ticketId = await resolveTicketId(args.id);
         return { ticketId, history: await getTicketHistory(user, ticketId) };
+      })
+  );
+
+  server.registerTool(
+    "check_duplicate",
+    {
+      description:
+        "Is this ticket a duplicate of another live ticket of the SAME customer? Uses the same rules as the create-time detector (same creator, still open/in_progress/on_hold, similar problem text). Returns {isDuplicate, parentTicketNumber, similarity}; the parent is always one of the caller's own tickets, never another customer's.",
+      inputSchema: z.object({ id: ticketRefArg() }),
+    },
+    (args) =>
+      runTool(async () => {
+        const ticketId = await resolveTicketId(args.id);
+        return getDuplicateStatus(user, ticketId);
       })
   );
 

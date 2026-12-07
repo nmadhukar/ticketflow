@@ -18,6 +18,7 @@ import { findSecrets } from "../helpers/noSecrets";
 const ALL_TOOLS = [
   "add_comment",
   "check_citation",
+  "check_duplicate",
   "close_ticket",
   "create_guideline",
   "create_help_document",
@@ -163,6 +164,7 @@ describe("tools/list", () => {
     expect(withId.map((t) => t.name).sort()).toEqual(
       [
         "add_comment",
+        "check_duplicate",
         "close_ticket",
         "delete_ticket",
         "get_document",

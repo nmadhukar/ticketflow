@@ -3,6 +3,7 @@ import { storage } from "../../storage";
 import type { DbTx } from "../../storage/db";
 import { notifyTicketWebhooks } from "../teamsNotifications";
 import { runCreateTimeAutoResponse } from "../ai/createTimeAutoResponse";
+import { runDuplicateDetection } from "./duplicateDetector";
 
 /**
  * The one place a validated ticket becomes a row: the insert schema, the author, and
@@ -67,6 +68,15 @@ export async function runTicketCreatedHooks(
 ): Promise<Task> {
   // Log the error type only: error objects can carry request or model text.
   const errorType = (e: unknown) => (e instanceof Error ? e.name : "error");
+
+  // Duplicate detection FIRST: a ticket that repeats a live issue of the same customer is linked
+  // to that tracker before any reply is drafted, so the customer gets one answer, not two. It never
+  // throws, and a ticket that is not a duplicate is untouched.
+  try {
+    await runDuplicateDetection(task, actionBaseUrl);
+  } catch (e) {
+    console.error(`duplicate detection failed: ${errorType(e)}`);
+  }
 
   try {
     await runCreateTimeAutoResponse(task, actionBaseUrl);
