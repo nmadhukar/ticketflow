@@ -59,7 +59,12 @@ describe("POST /api/tasks/:id/comments body validation", () => {
 
   it("taskId and userId in the body cannot redirect the comment", async () => {
     const { a, id } = await setup();
-    const other = await createTicketAs(a, { title: "Other" });
+    // A genuinely different problem: the duplicate detector must not link it to `id` (a linked ticket
+    // gets an automatic "duplicate of" comment, which would make the count below meaningless).
+    const other = await createTicketAs(a, {
+      title: "Billing address change",
+      description: "Please update the billing address on our account before the next invoice.",
+    });
     const res = await a
       .post(`/api/tasks/${id}/comments`)
       .send({ content: "mine", taskId: other.body.id, userId: "someone-else" });

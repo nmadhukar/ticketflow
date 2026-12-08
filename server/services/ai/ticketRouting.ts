@@ -83,17 +83,14 @@ function suggestedTeamName(task: Task, teamList: Array<{ id: number; name: strin
 
 /** True when the ticket is already assigned to something more specific than the triage queue. */
 async function hasDeliberateAssignment(task: Task): Promise<boolean> {
-  // A user owner is a person's decision. The AI account as assignee is not: it is how a ticket
-  // raised inside the copilot arrives (the agent's own identity), and it must still be routed.
   if (task.assigneeId && !isAiSystemUserId(task.assigneeId)) return true;
-  // An explicit team owner is someone's decision, so routing leaves it.
-  if (task.assigneeType === "team" && task.assigneeTeamId) {
-    const triage = await defaultTriageAssignment();
-    // No triage team configured: a team assignee was therefore chosen by a person.
-    if (triage === null) return true;
-    // The catch-all triage queue is not a deliberate routing decision; anything else is.
-    return triage.assigneeTeamId !== task.assigneeTeamId;
-  }
+  // An explicit team owner is someone's decision, so routing leaves it. It is read from the fact
+  // that a team is set, not from whether it happens to equal the triage team: the triage queue is
+  // only how such a ticket ARRIVES when the TICKET_CREATED event's snapshot never had an owner
+  // (the create response is built from an earlier row), and moving it to that same team would be
+  // a second write with no effect. The routed/deliberate question is answered again later, on a
+  // fresh read of the row (routeTicket re-reads before it writes).
+  if (task.assigneeType === "team" && task.assigneeTeamId) return true;
   // Unassigned is nobody's decision: the AI owns the first assignment.
   return false;
 }

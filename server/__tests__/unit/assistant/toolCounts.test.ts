@@ -7,7 +7,7 @@ import {
 } from "../../../assistant/toolPolicy";
 
 /**
- * The tool counts Mastra Studio shows for the two assistants: 19 for staff, 13 for the customer.
+ * The tool counts Mastra Studio shows for the two assistants: 20 for staff, 14 for the customer.
  *
  * Studio lists what each agent can call (run tools + its propose tools). The counts drifted before -
  * a tool added to one agent and not the other, or a proposal left out of the agent that needed it -
@@ -28,23 +28,23 @@ const agentTools = (agentId: keyof typeof ASSISTANT_READ_TOOLS) =>
   ASSISTANT_READ_TOOLS[agentId].length + ASSISTANT_PROPOSAL_TOOLS[agentId].length;
 
 describe("Mastra Studio tool counts", () => {
-  it("shows 13 tools for the support assistant", () => {
-    expect(agentTools("support-assistant")).toBe(13);
-    expect(ASSISTANT_READ_TOOLS["support-assistant"]).toHaveLength(10);
+  it("shows 14 tools for the support assistant", () => {
+    expect(agentTools("support-assistant")).toBe(14);
+    expect(ASSISTANT_READ_TOOLS["support-assistant"]).toHaveLength(11);
     expect(ASSISTANT_PROPOSAL_TOOLS["support-assistant"]).toEqual([
       "propose_ticket",
       "propose_comment",
       "propose_close_ticket",
     ]);
-    // 10 + 3 = 13 run tools; the 3 proposals are counted once each: 16 would be a regression.
-    expect(new Set([...ASSISTANT_READ_TOOLS["support-assistant"], ...ASSISTANT_PROPOSAL_TOOLS["support-assistant"]]).size).toBe(13);
+    // 11 + 3 = 14 run tools; the 3 proposals are counted once each: 17 would be a regression.
+    expect(new Set([...ASSISTANT_READ_TOOLS["support-assistant"], ...ASSISTANT_PROPOSAL_TOOLS["support-assistant"]]).size).toBe(14);
   });
 
-  it("shows 19 tools for the ticket assistant", () => {
-    expect(agentTools("ticket-assistant")).toBe(19);
-    expect(ASSISTANT_READ_TOOLS["ticket-assistant"]).toHaveLength(18);
+  it("shows 20 tools for the ticket assistant", () => {
+    expect(agentTools("ticket-assistant")).toBe(20);
+    expect(ASSISTANT_READ_TOOLS["ticket-assistant"]).toHaveLength(19);
     expect(ASSISTANT_PROPOSAL_TOOLS["ticket-assistant"]).toEqual(["propose_comment"]);
-    expect(new Set([...ASSISTANT_READ_TOOLS["ticket-assistant"], ...ASSISTANT_PROPOSAL_TOOLS["ticket-assistant"]]).size).toBe(19);
+    expect(new Set([...ASSISTANT_READ_TOOLS["ticket-assistant"], ...ASSISTANT_PROPOSAL_TOOLS["ticket-assistant"]]).size).toBe(20);
   });
 
   it("grants every registered ticket tool, or records why it is not granted", () => {

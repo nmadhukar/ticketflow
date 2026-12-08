@@ -16,7 +16,7 @@ import { STAFF_ONLY_TICKET_FIELDS, createTicketSchema } from "./schemas";
 import { afterTicketUpdated, isReassignment, notifyCommentAdded, notifyTicketDeleted, recipientsNow } from "./notifier";
 import { toCommentDTO, toTicketDTO, type CommentDTO, type TicketDTO } from "./serializers";
 import { TicketError, guard } from "./ticketError";
-import { defaultTriageAssignment } from "./triage";
+import { defaultTriageAssignment, resetDefaultTriageTeam } from "./triage";
 import { HttpError } from "../../http/errors";
 import { findDuplicate } from "./duplicateDetector";
 
@@ -98,6 +98,10 @@ async function applyCustomerRouting(fields: Record<string, unknown>): Promise<Re
     fields.assigneeId = String(assigneeId);
     fields.assigneeTeamId = null;
     fields.teamId = undefined;
+    // The choice is an ASSIGNMENT, not the copilot's suggestion. Dropped like teamId above, so
+    // createTicket does not re-route it to the triage queue (createTicketRecord would otherwise
+    // record the leftover teamId as suggestedTeamId).
+    fields.suggestedTeamId = undefined;
   } else if (assigneeType === "team" || teamId) {
     if (!teamId) throw badRequest("teamId is required for team assignment");
     const team = await storage.getTeam(teamId);
@@ -115,6 +119,9 @@ async function applyCustomerRouting(fields: Record<string, unknown>): Promise<Re
     fields.assigneeType = "team";
     fields.assigneeTeamId = teamId;
     fields.assigneeId = null;
+    // Same reason as the user branch: the customer picked this team, so it must not be re-read
+    // as a suggestion and sent to triage.
+    fields.suggestedTeamId = undefined;
     const teamDept = (team as { departmentId?: number | null }).departmentId;
     if (!departmentId && teamDept) fields.departmentId = teamDept;
   } else {
@@ -145,6 +152,10 @@ async function applyCustomerRouting(fields: Record<string, unknown>): Promise<Re
  * does not do the work twice.
  */
 export async function prepareTicketCreate(user: User, input: unknown): Promise<Record<string, unknown>> {
+  // The triage queue is cached for the life of the process; dropping the cache first means a create
+  // is judged by the setting in effect NOW, not by the one an earlier create saw (a test or an
+  // operator that changes DEFAULT_TRIAGE_TEAM_ID must not wait for a restart).
+  resetDefaultTriageTeam();
   return guard(async () => {
     // Server-owned fields (status, resolvedAt, closedAt, createdBy, ticketNumber) are rejected.
     const submitted = createTicketSchema.parse(input ?? {});
@@ -177,10 +188,11 @@ export async function createTicket(
 ): Promise<TicketDTO> {
   const fields = opts.prepared ?? (await prepareTicketCreate(user, input));
   // R3 (copilot): a customer's suggested owner is a SUGGESTION, not a decision. Routing must
-  // still be able to confirm or correct it, so when a customer named a team the ticket starts in
-  // the triage queue anyway (createTicketRecord kept the choice as suggestedTeamId). Otherwise
+  // still be able to confirm or correct it, so a ticket carrying `suggestedTeamId` starts in the
+  // triage queue anyway (createTicketRecord keeps the marker on the row). Otherwise
   // hasDeliberateAssignment would see a team and skip routing, and the "no match -> assign to the
-  // right team" step would never run for a copilot ticket.
+  // right team" step would never run for a copilot ticket. Only that marker counts: `teamId` alone
+  // is an ordinary create-time hint and the explicit assignment ids are the customer's own choice.
   const isSuggestion = user.role === "customer" && suggestedTeamOf(fields);
 
   const createFields = isSuggestion ? await toTriageFields(fields) : fields;
@@ -221,7 +233,9 @@ async function toTriageFields(fields: Record<string, unknown>): Promise<Record<s
     assigneeType: "team" as const,
     assigneeTeamId: triage.assigneeTeamId,
     assigneeId: null,
-    suggestedTeamId: fields.suggestedTeamId ?? fields.teamId,
+    // Only the marker is passed on. A create that named a (non-null) teamId read it out of the
+    // fields here, which sent the customer's own assignment to the triage queue.
+    suggestedTeamId: fields.suggestedTeamId,
   };
 }
 

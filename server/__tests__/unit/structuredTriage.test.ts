@@ -122,7 +122,7 @@ describe("structured triage: the call", () => {
   });
 
   it("falls back (null) when the creator is missing, has no agent role, or the run cannot open", async () => {
-    const noCreator = await runStructuredTriage(task({ createdBy: null } as Partial<Task>), TEAMS, { env: ENABLED, userRole });
+    const noCreator = await runStructuredTriage(task({ createdBy: null } as unknown as Partial<Task>), TEAMS, { env: ENABLED, userRole });
     expect(noCreator).toBeNull();
 
     const noRole = await runStructuredTriage(task(), TEAMS, { env: ENABLED, userRole: async () => "nobody" });

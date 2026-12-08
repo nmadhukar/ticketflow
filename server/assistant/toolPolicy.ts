@@ -46,9 +46,9 @@ export function assistantWritesEnabled(env: NodeJS.ProcessEnv = process.env): bo
 }
 
 export const ASSISTANT_READ_TOOLS: Record<AssistantAgentId, readonly string[]> = {
-  // 10 read tools.
+  // 11 read tools.
   "support-assistant": SHARED_READS,
-  // 18 read tools + 1 proposal (propose_comment) = 19, the count Mastra Studio shows per agent.
+  // 19 read tools + 1 proposal (propose_comment) = 20, the count Mastra Studio shows per agent.
   "ticket-assistant": [
     ...SHARED_READS,
     "list_guideline_categories",

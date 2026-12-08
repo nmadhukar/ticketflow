@@ -10,23 +10,22 @@ import { runDuplicateDetection } from "./duplicateDetector";
  * storage.createTask (which takes the ticket number from the counter and writes the
  * history entry). POST /api/tasks and inbound email both end here. `fields` has already
  * passed createTicketSchema; `createdBy` always comes from the caller, never from input.
+ *
+ * `suggestedTeamId` is the ONLY team input that means "a suggestion" (the AI routing step confirms
+ * or corrects it). A team otherwise arrives as `teamId` (a create-time routing hint) or as
+ * `assigneeType: "team"` + `assigneeTeamId` (the customer's own, final choice). Reading the
+ * assignment ids as a suggestion here sent that choice to the triage queue instead of respecting it.
  */
 export async function createTicketRecord(
   fields: Record<string, unknown>,
   createdBy: string,
   tx?: DbTx
 ): Promise<Task> {
-  // `teamId`/`departmentId` are create-time routing hints, not columns. Before they are dropped,
-  // a customer's chosen team is recorded in suggestedTeamId: the ticket itself still starts in
-  // triage, and routing uses this to confirm or correct the suggestion.
-  // The customer flow (applyCustomerRouting) has already turned `teamId` into the assignment,
-  // so the suggestion is read from whichever of the two carries it.
-  const submittedTeam = fields.suggestedTeamId ?? fields.teamId;
-  const isSuggestion = fields.suggestedTeamId !== undefined;
+  // `teamId`/`departmentId` are create-time routing hints, not columns, and the insert schema below
+  // drops them.
+  const suggested = fields.suggestedTeamId;
   const suggestedTeamId =
-    isSuggestion && typeof submittedTeam === "number" && Number.isInteger(submittedTeam) && submittedTeam > 0
-      ? submittedTeam
-      : undefined;
+    typeof suggested === "number" && Number.isInteger(suggested) && suggested > 0 ? suggested : undefined;
   // `suggestedTeamId` is not part of the create body (it is server-owned), so it is set on the
   // parsed data rather than parsed into it.
   const taskData = { ...insertTaskSchema.parse({ ...fields, createdBy }), suggestedTeamId };

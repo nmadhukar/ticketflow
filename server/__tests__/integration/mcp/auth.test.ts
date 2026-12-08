@@ -53,6 +53,8 @@ describe("POST /api/mcp authentication", () => {
     expect(res.headers["set-cookie"]).toBeUndefined();
     expect(res.body.result.tools.map((t: { name: string }) => t.name).sort()).toEqual([
       "add_comment",
+      "check_citation",
+      "check_duplicate",
       "close_ticket",
       "create_guideline",
       "create_help_document",

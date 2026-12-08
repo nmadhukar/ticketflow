@@ -109,9 +109,12 @@ describe("R36: DEFAULT_TRIAGE_TEAM_ID", () => {
   it("set: a customer's own choice of team or user is respected", async () => {
     process.env.DEFAULT_TRIAGE_TEAM_ID = String(teamId);
     const otherTeam = (await createTeam(manager)).id;
-    const toTeam = await createTicketAs(cust, { assigneeType: "team", teamId: otherTeam });
+    // Different problems: the fixture's default text is identical on every ticket, which makes two
+    // of them read as a duplicate and moves the second to triage (duplicateDetector), hiding what
+    // this test is about.
+    const toTeam = await createTicketAs(cust, { title: "Printer queue stuck", description: "Documents sit in the queue and never print.", assigneeType: "team", teamId: otherTeam });
     expect(toTeam.body).toMatchObject({ assigneeType: "team", assigneeTeamId: otherTeam });
-    const toUser = await createTicketAs(cust, { assigneeType: "user", assigneeId: outsider.id });
+    const toUser = await createTicketAs(cust, { title: "Password reset", description: "The SSO login page rejects my password.", assigneeType: "user", assigneeId: outsider.id });
     expect(toUser.body).toMatchObject({ assigneeType: "user", assigneeId: outsider.id, assigneeTeamId: null });
   });
 
