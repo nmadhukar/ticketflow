@@ -57,9 +57,11 @@ const findSimilar = createStep({
   execute: async ({ inputData }) => {
     const result = await ticketAssistant.generate(
       `For ${inputData.ticketId}: ${inputData.summary}\n` +
-      'Find similar tickets with list_tickets and get_ticket_history, then the best knowledge ' +
-      'article with search_knowledge and get_knowledge_article. List the ticket numbers you used ' +
-      'and the article titles in a plain list, then the fix that worked.',
+      'First call search_proven_solutions with the problem key words: it returns CLOSED tickets that ' +
+      'fixed a similar problem, each with the staff reply that resolved it. Then, if needed, find ' +
+      'similar tickets with list_tickets and get_ticket_history, and the best knowledge article with ' +
+      'search_knowledge and get_knowledge_article. List the ticket numbers you used and the article ' +
+      'titles in a plain list, then the fix that worked.',
     );
     const ticketNumbers = [...new Set(result.text.match(/TKT-\d{4}-\d+/g) ?? [])].filter((id) => id !== inputData.ticketId);
     const sources = [...new Set(result.text.match(/"[^"]{4,80}"/g) ?? [])].map((title) => title.replace(/"/g, ''));

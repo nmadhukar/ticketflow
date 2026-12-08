@@ -127,6 +127,13 @@ export class TicketFlowSessionAuth extends MastraAuthProvider<AssistantUser> {
     if (raw.method.toUpperCase() === 'POST' && RUN_ROUTES.some((route) => url.pathname === `${agentRoot}/${route}`)) {
       return true;
     }
+    // The create-time structured triage endpoint (triage/route.ts). The app calls it for a new ticket
+    // as the signed-in user; the agent token it presents already names that user and run. The route
+    // itself refuses with 404 when MASTRA_TRIAGE_MODEL is unset, so this only opens a closed door
+    // that an opted-in deployment means to open.
+    if (raw.method.toUpperCase() === 'POST' && url.pathname === '/api/triage') {
+      return true;
+    }
     return user.agentId === HISTORY_AGENT_ID && isHistoryRoute(raw.method, url);
   }
 }

@@ -248,6 +248,33 @@ export function registerAppTools(server: McpServer, user: User): void {
   );
 
   server.registerTool(
+    "search_proven_solutions",
+    {
+      description:
+        "Search CLOSED/RESOLVED tickets for a precedent that already fixed a similar problem, and return the staff reply that resolved it - so a recurring ticket can be answered from a real past fix instead of a fresh guess. Matches only tickets the caller can see; only staff-authored replies count as a fix. Deterministic ranking (best match first). Optional category; limit 1-20 (default 5). Returns {solutions: [{ticketNumber, title, category, status, similarity, resolution, supportingComments, resolvedAt}], query, returned}. Empty when there is no precedent (handle it like an empty knowledge search).",
+      inputSchema: z.object({
+        query: z.string().trim().min(1).max(500).describe("The problem, in the customer's own words"),
+        category: z.string().trim().min(1).max(50).describe("Only precedents in this category").optional(),
+        limit: limitArg(5),
+      }),
+      annotations: { readOnlyHint: true, title: "Search proven solutions" },
+    },
+    (args) =>
+      runTool(() =>
+        guard(async () => {
+          const { query, category, limit } = parseArgs(
+            z.object({ query: z.string().trim().min(1).max(500), category: z.string().trim().min(1).max(50).optional(), limit: limitField(5) }),
+            args
+          );
+          // Imported here, not at module top: provenSolutions pulls in the database module, and the
+          // tool list must load without one (Studio's Tools page and the tool-list tests).
+          const { findProvenSolutions } = await import("../services/tickets/provenSolutions");
+          return findProvenSolutions(user, { query, category, limit });
+        })
+      )
+  );
+
+  server.registerTool(
     "get_stats",
     {
       description:

@@ -45,6 +45,14 @@ test('a user may run only their own agent, and nothing else under it', async () 
   assert.equal(auth.authorizeUser(customer, request('/api/agents/support-assistant/stream', { method: 'GET' })), false);
 });
 
+test('the create-time triage endpoint is open to an app run, as POST only', async () => {
+  const customer = await auth.authenticateToken(agentToken({ agentId: 'support-assistant' }), request('/'));
+  assert.equal(auth.authorizeUser(customer, request('/api/triage')), true);
+  // Any other method, and anything else, stays closed.
+  assert.equal(auth.authorizeUser(customer, request('/api/triage', { method: 'GET' })), false);
+  assert.equal(auth.authorizeUser(customer, request('/api/triage/extra')), false);
+});
+
 test('history routes are open to the staff agent only, for its own agentId', async () => {
   const staff = await auth.authenticateToken(agentToken({ agentId: 'ticket-assistant' }), request('/'));
   const customer = await auth.authenticateToken(agentToken({ agentId: 'support-assistant' }), request('/'));

@@ -19,6 +19,7 @@ const SHARED_READS = [
   "get_ticket_history",
   "search_knowledge",
   "get_knowledge_article",
+  "search_proven_solutions",
   "search_documents",
   "get_document",
   "check_citation",

@@ -9,6 +9,7 @@ import { ensureAiSystemUser, isAiSystemUserId } from "../../utils/aiSystemUser";
 import { defaultTriageAssignment } from "../tickets/triage";
 import { afterTicketUpdated, recipientsNow } from "../tickets/notifier";
 import { isModelProviderConfigured } from "../../env";
+import { runStructuredTriage } from "./structuredTriage";
 
 /**
  * 0031 content-based routing: the "no matching solution" half of the create-time agent.
@@ -41,6 +42,12 @@ export interface RoutingDecision {
   departmentId: number | null;
   confidence: number;
   reason: string;
+  /**
+   * Set when a person must look before the ticket is auto-assigned (security, legal, a billing dispute,
+   * or a message the classifier could not place). Only the structured triage path reports it; with it
+   * the ticket stays in the triage queue instead of being moved, so the assignment is left to a human.
+   */
+  needsHumanTriage?: boolean;
 }
 
 /**
@@ -113,23 +120,49 @@ export async function routeTicket(task: Task, actionBaseUrl: string | null = nul
     const routingInput: Task = suggested
       ? { ...task, description: `${task.description ?? ""}\n\nThe customer suggested this team: ${suggested}. Use it only if it fits.` }
       : task;
-    try {
-      const model = await bedrockIntegration.classifyTicketForRouting(
-        routingInput,
-        departmentList,
-        teamList,
-        task.createdBy ?? undefined
-      );
+    // STRUCTURED TRIAGE FIRST. When the sidecar has a triage model (MASTRA_TRIAGE_MODEL), its answer is a
+    // schema-validated object rather than JSON read out of a prompt, so a good classification cannot be
+    // lost to a stray fence or a quoted number. It is best-effort: a null answer (feature off, sidecar
+    // down, or unusable reply) falls straight through to the app's own classifier below, so a
+    // deployment that never enabled triage behaves exactly as before.
+    const triaged = await runStructuredTriage(task, teamList);
+    if (triaged) {
+      // A ticket flagged for a human is never auto-moved: it stays where it is (the triage queue) and
+      // a person owns the next step. This is the create-time gate the flag exists for.
+      if (triaged.needsHumanTriage) return null;
       if (
-        model.teamId !== null &&
-        model.confidence >= ROUTING_MIN_CONFIDENCE &&
-        teamList.some((team) => team.id === model.teamId)
+        triaged.teamId !== null &&
+        triaged.confidence >= ROUTING_MIN_CONFIDENCE &&
+        teamList.some((team) => team.id === triaged.teamId)
       ) {
-        decision = { teamId: model.teamId, departmentId: model.departmentId, confidence: model.confidence, reason: model.reason };
+        decision = {
+          teamId: triaged.teamId,
+          departmentId: triaged.departmentId,
+          confidence: triaged.confidence,
+          reason: triaged.reason,
+        };
       }
-    } catch (error) {
-      // The model was unreachable, rate limited or answered unusable JSON: fall back below.
-      console.warn(`AI ticket routing for ticket ${task.id}: no usable classification (${describeAIError(error)})`);
+    }
+    // No structured answer (or too weak to act on): the app's own classifier, exactly as before.
+    if (!decision) {
+      try {
+        const model = await bedrockIntegration.classifyTicketForRouting(
+          routingInput,
+          departmentList,
+          teamList,
+          task.createdBy ?? undefined
+        );
+        if (
+          model.teamId !== null &&
+          model.confidence >= ROUTING_MIN_CONFIDENCE &&
+          teamList.some((team) => team.id === model.teamId)
+        ) {
+          decision = { teamId: model.teamId, departmentId: model.departmentId, confidence: model.confidence, reason: model.reason };
+        }
+      } catch (error) {
+        // The model was unreachable, rate limited or answered unusable JSON: fall back below.
+        console.warn(`AI ticket routing for ticket ${task.id}: no usable classification (${describeAIError(error)})`);
+      }
     }
 
     if (!decision) {

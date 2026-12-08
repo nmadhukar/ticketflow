@@ -78,6 +78,7 @@ describe("POST /api/mcp authentication", () => {
       "reopen_ticket",
       "search_documents",
       "search_knowledge",
+      "search_proven_solutions",
       "update_guideline",
       "update_help_document",
       "update_knowledge_article",

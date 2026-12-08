@@ -31,6 +31,7 @@ const SUPPORT = [
   "list_routing_options",
   "search_documents",
   "search_knowledge",
+  "search_proven_solutions",
   "whoami",
 ];
 const STAFF = [
@@ -117,9 +118,9 @@ describe("assistant MCP surface", () => {
   });
 
   it("leaves the public server's tool list unchanged", async () => {
-    // 34 since check_duplicate joined the read tools (the duplicate detector's read half: is this
-    // ticket a duplicate of another live ticket of the same customer?).
+    // 35 since search_proven_solutions joined the read tools (closed tickets that fixed a similar
+    // problem, with the staff reply that resolved each one).
     const { tools } = await listFor(createMcpServer({ id: "u1", role: "agent" } as never));
-    expect(tools).toHaveLength(34);
+    expect(tools).toHaveLength(35);
   });
 });
