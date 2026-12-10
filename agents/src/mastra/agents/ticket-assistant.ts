@@ -7,6 +7,7 @@ import { studioMemory } from '../studio-memory.ts';
 import { FORMAT_RULES, SAFETY_RULES } from './rules.ts';
 import { assistantContentFilter } from './content-guard.ts';
 import { secretShield } from './secret-shield.ts';
+import { toolBudgetAlarm } from './tool-budget.ts';
 
 /**
  * The staff assistant, for agents, managers and admins. Each sees exactly what their own role
@@ -46,7 +47,12 @@ For workload or queue questions, use the ticket list, statistics and activity, a
 numbers cover. Name the owning team only from the teams and departments the tools return.
 Answer only from what the tools returned for this user. If a ticket is not found for them, say
 only that it was not found for them (it may exist outside their access, so never say it does not
-exist) and draft nothing about it: no reply, no summary, no guess at its contents.`;
+exist) and draft nothing about it: no reply, no summary, no guess at its contents.
+A system reminder saying a ticket changed while you were working on it means your earlier read is
+out of date: call get_ticket again on that ticket before you continue, and do not describe, propose
+or promise anything the new status makes wrong (a closed or duplicate ticket needs no fresh reply).
+A colleague's comment on it is news too: re-read before drafting, so a reply does not repeat or
+contradict what was just said.`;
 
 export const ticketAssistant = new Agent({
   id: 'ticket-assistant',
@@ -62,7 +68,9 @@ export const ticketAssistant = new Agent({
   inputProcessors: [assistantContentFilter() as never, new TokenLimiter(30000)],
   // Secret shield FIRST on the way out: it sees the reply before the limiter trims it, and its one
   // clean retry (maxProcessorRetries) re-drafts an answer that would leak a credential into a card.
-  outputProcessors: [secretShield() as never, new TokenLimiter(8000)],
+  // TokenLimiter last: the alarm must count the real trajectory, not a trimmed one. It marks a
+  // looping turn FAILED in Studio's Traces and changes no message (agents/tool-budget.ts).
+  outputProcessors: [secretShield() as never, toolBudgetAlarm() as never, new TokenLimiter(8000)],
   // The shield's tripwire is the only processor that asks for a retry: one extra model call per
   // leaked answer, never more. Without this value Mastra treats the retry request as a stop.
   maxProcessorRetries: 1,

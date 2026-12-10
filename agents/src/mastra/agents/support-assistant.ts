@@ -6,6 +6,7 @@ import { FORMAT_RULES, SAFETY_RULES } from './rules.ts';
 import { studioMemory } from '../studio-memory.ts';
 import { assistantContentFilter } from './content-guard.ts';
 import { secretShield } from './secret-shield.ts';
+import { toolBudgetAlarm } from './tool-budget.ts';
 
 /**
  * The customer's assistant. Customers see only their own tickets: the app runs every tool as the
@@ -96,8 +97,10 @@ Never describe other customers' tickets, internal notes, or anything about staff
   // Studio's Processors page lists these (ticket-assistant.ts explains why).
   inputProcessors: [assistantContentFilter() as never, new TokenLimiter(30000)],
   // Secret shield first, as in ticket-assistant.ts: a reply that would carry a password, key or card
-  // number is held back before it can become a proposal, and re-drafted once without it.
-  outputProcessors: [secretShield() as never, new TokenLimiter(8000)],
+  // number is held back before it can become a proposal, and re-drafted once without it. The tool
+  // budget alarm is second: it marks a looping turn FAILED in the trace and changes nothing
+  // (tool-budget.ts), so a customer turn that burned its steps on searches is visible, not green.
+  outputProcessors: [secretShield() as never, toolBudgetAlarm() as never, new TokenLimiter(8000)],
   // One clean retry for the shield's tripwire. Unset means Mastra treats a retry as a stop.
   maxProcessorRetries: 1,
   // Never remembered in production: a customer's conversation is not saved. A local Studio demo is

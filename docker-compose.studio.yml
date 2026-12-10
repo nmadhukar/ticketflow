@@ -46,6 +46,10 @@ services:
       # outside this file (the same guard MASTRA_STUDIO_NO_AUTH uses).
       MASTRA_STUDIO_RUNS: "true"
       EVAL_RUNS_ENABLED: "true"
+      # Local Studio only: staff accounts this dev eval route may open a run for, so the queue digest
+      # can be checked against a real staff queue (an admin sees every ticket). Empty = eval accounts
+      # only. Comma-separated user ids; each is still checked (active, approved, staff role).
+      EVAL_EXTRA_USER_IDS: ${EVAL_EXTRA_USER_IDS:-}
 
   agents-studio:
     build:

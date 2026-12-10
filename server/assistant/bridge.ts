@@ -16,6 +16,7 @@ import { registerAssistantAdminRoutes } from "./admin";
 import { registerEvalRunRoutes } from "./evalRuns";
 import { ensureProposalCard } from "./proposalCard";
 import { createSidecarHistoryStatus, type SidecarHistory } from "./sidecarStatus";
+import { signalsEnabled, ticketSignals } from "./signals";
 import { map, type Observable } from "rxjs";
 import type { AgentsFactory } from "@copilotkit/runtime/v2";
 import { deleteHistory, getHistory, HistoryError, isThreadId, listHistory, mastraThreadId, newestTurn, STAFF_AGENT } from "./history";
@@ -230,8 +231,10 @@ export function registerAssistantRoutes(app: Express, deps: BridgeDeps = default
   registerAssistantAdminRoutes(app);
 
   // Dev-only: lets the dataset evaluations open a run in this process's registry. Off unless
-  // EVAL_RUNS_ENABLED=true outside production, and only for the seeded eval accounts.
-  registerEvalRunRoutes(app, env);
+  // EVAL_RUNS_ENABLED=true outside production, and only for the seeded eval accounts (plus the
+  // ids a local operator names in EVAL_EXTRA_USER_IDS, for a staff account whose queue holds the
+  // real dev tickets). Read per request, so the container's env at start is what counts.
+  registerEvalRunRoutes(app, () => env);
 
   // Saved conversations are SHOWN only when the app's switch is on AND the sidecar reports them
   // working now. How staff runs are BUILT follows whether the sidecar's agent has memory: its last
@@ -443,12 +446,24 @@ export function registerAssistantRoutes(app: Express, deps: BridgeDeps = default
           const run = runs.start(found.user.id, found.agentId);
           req.headers[INTERNAL_AGENT_TOKEN] = run.agentToken;
           req.headers[INTERNAL_MCP_TOKEN] = run.mcpToken;
+          // Remember this run so a ticket it reads can be SIGNALLED mid-turn (signals.ts): the id the
+          // browser names its conversation by is the same id every tool call of the run carries, and
+          // it is what a signal must name to reach this run's live turn.
+          if (signalsEnabled(env) && typeof req.body?.threadId === "string" && req.body.threadId) {
+            ticketSignals().startRun({
+              userId: found.user.id,
+              agentId: found.agentId,
+              threadId: req.body.threadId,
+              mcpToken: run.mcpToken,
+            });
+          }
           const runContext = context(run.runId);
           // Ends the run's tokens and records how it went, once.
           let finished = false;
           const finish: RunFinish = (summary) => {
             if (finished) return;
             finished = true;
+            if (signalsEnabled(env)) ticketSignals().forgetRun(found.user.id);
             runs.end(run.runId);
             void usage().then((d) => recordRun(d, runContext, summary)).catch(() => undefined);
           };

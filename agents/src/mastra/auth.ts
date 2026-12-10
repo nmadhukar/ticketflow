@@ -89,6 +89,27 @@ export function isHistoryRoute(method: string, url: URL): boolean {
  */
 const RUN_ROUTES = ['stream', 'generate'];
 
+/** The one workflow a staff run may drive, and only the two calls that START it (never a cancel,
+ * a resume of someone else's run, or the workflow list). */
+export const DIGEST_WORKFLOW_ID = 'duplicate-cluster-digest';
+const digestRoot = `/api/workflows/${DIGEST_WORKFLOW_ID}`;
+
+/** POST /api/workflows/duplicate-cluster-digest/{create-run,start,start-async} */
+export function isDigestWorkflowRoute(method: string, url: URL): boolean {
+  return (
+    method.toUpperCase() === 'POST' &&
+    [`${digestRoot}/create-run`, `${digestRoot}/start`, `${digestRoot}/start-async`].includes(url.pathname)
+  );
+}
+
+/**
+ * The app's signal hop (server/assistant/signals.ts): when a ticket changes while a run is mid-turn,
+ * the app sends that run one reminder, so the agent re-reads it instead of answering from a snapshot.
+ * It is the user's own agent and the user's own run (the token names both), so it is the same reach
+ * as `stream` - nothing new is opened. A body that names anyone else is refused by Mastra itself.
+ */
+const SIGNAL_ROUTES = ['signals'];
+
 export class TicketFlowSessionAuth extends MastraAuthProvider<AssistantUser> {
   private readonly secrets: string[];
 
@@ -123,10 +144,19 @@ export class TicketFlowSessionAuth extends MastraAuthProvider<AssistantUser> {
     const raw = rawRequest(request);
     if (!raw) return false;
     const url = new URL(raw.url);
+    const method = raw.method.toUpperCase();
     const agentRoot = `/api/agents/${user.agentId}`;
-    if (raw.method.toUpperCase() === 'POST' && RUN_ROUTES.some((route) => url.pathname === `${agentRoot}/${route}`)) {
+    if (method === 'POST' && RUN_ROUTES.some((route) => url.pathname === `${agentRoot}/${route}`)) {
       return true;
     }
+    if (method === 'POST' && SIGNAL_ROUTES.some((route) => url.pathname === `${agentRoot}/${route}`)) {
+      return true;
+    }
+    // The queue digest workflow (workflows/duplicate-cluster-workflow.ts): a STAFF run may start it,
+    // and nothing else about workflows is opened. The digest only reads, as this person, and its own
+    // steps call the tools with this run's context - so the app's visibility rule still decides what
+    // it can see. A customer run is refused here: its queue is not a support queue.
+    if (user.agentId === HISTORY_AGENT_ID && isDigestWorkflowRoute(method, url)) return true;
     // The create-time structured triage endpoint (triage/route.ts). The app calls it for a new ticket
     // as the signed-in user; the agent token it presents already names that user and run. The route
     // itself refuses with 404 when MASTRA_TRIAGE_MODEL is unset, so this only opens a closed door

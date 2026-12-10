@@ -15,6 +15,7 @@ import { trajectoryScorers } from './evaluation/trajectory.ts';
 import { attachDatasetScorers } from './evaluation/register-dataset-scorers.ts';
 import { workspace } from './workspace.ts';
 import { helpdeskWorkflow } from './workflows/helpdesk-workflow.ts';
+import { duplicateClusterDigest } from './workflows/duplicate-cluster-workflow.ts';
 import { observability } from './observability.ts';
 import { listStudioToolsFor } from './tool-listing.ts';
 import { triageAgents } from './triage/schema.ts';
@@ -39,8 +40,9 @@ export const mastra = new Mastra({
   // MCP-hop token, so there is no stored server for the page to show. The page reads this list from
   // Mastra, so it is left empty on purpose.
   mcpServers: {},
-  // Studio's Workflows page: the helpdesk process, step by step.
-  workflows: { 'helpdesk-resolution': helpdeskWorkflow },
+  // Studio's Workflows page: the helpdesk process, step by step, and the queue-level duplicate digest
+  // (one run over the open queue; it reads only and never writes - see the workflow's header).
+  workflows: { 'helpdesk-resolution': helpdeskWorkflow, 'duplicate-cluster-digest': duplicateClusterDigest },
   // Studio's Workspaces page: the skills and reference notes the agent works from.
   workspace,
   // Studio's Traces / Logs / Metrics pages. Stored in the same schema as datasets.

@@ -139,3 +139,72 @@ describe("proven solutions: what counts as a precedent", () => {
     expect(limited.solutions).toHaveLength(1);
   });
 });
+
+/**
+ * The queue half: the Mastra duplicate-cluster digest clusters tickets by the SAME rule, reading a
+ * real queue row. This is where "the copy is a copy" meets a database - a stored title and
+ * description go through clusterWords exactly as a fetched page does, so a cluster the digest
+ * reports is a cluster over the rows staff actually see.
+ */
+import { clusterTickets, clusterWords } from "../../mastra/duplicate-clusters";
+import { extraEvalUserIds } from "../../assistant/evalRuns";
+
+/**
+ * The dev eval route's extra accounts: an empty list must keep the door closed, which is the
+ * deployed shape (EVAL_EXTRA_USER_IDS is not set anywhere but docker-compose.studio.yml).
+ */
+describe("the queue digest's dev run door", () => {
+  it("opens a staff run only for the ids a local operator names", () => {
+    expect([...extraEvalUserIds({})]).toEqual([]);
+    const named = extraEvalUserIds({ EVAL_EXTRA_USER_IDS: " admin-1 , manager-2 ,, " });
+    expect([...named].sort()).toEqual(["admin-1", "manager-2"]);
+  });
+});
+
+describe("duplicate clusters over a real queue", () => {
+  it("groups open reports of one problem, tracker oldest, and never another customer's ticket", async () => {
+    const a = await seeded({
+      title: "Invoice export times out",
+      description: "The invoice export fails with a timeout.",
+      status: "open",
+      createdBy: customer.id,
+    });
+    const b = await seeded({
+      title: "Invoice export timeout",
+      description: "Invoice export fails with a timeout again.",
+      status: "open",
+      createdBy: customer.id,
+    });
+    const other = await seeded({
+      title: "SSO login loop",
+      description: "After a reset the SSO login loops.",
+      status: "open",
+      createdBy: customer2.id,
+    });
+
+    const rows = [a, b, other].map((task) => ({
+      ticketNumber: task.ticketNumber,
+      title: task.title,
+      description: task.description ?? "",
+      category: task.category,
+      status: task.status,
+      priority: task.priority,
+      createdAt: task.createdAt.toISOString(),
+    }));
+
+    const clusters = clusterTickets(rows);
+    expect(clusters).toHaveLength(1);
+    expect(clusters[0].tracker.ticketNumber).toBe(a.ticketNumber);
+    expect(clusters[0].members.map((m) => m.ticketNumber)).toEqual([a.ticketNumber, b.ticketNumber]);
+  });
+
+  it("the words a stored ticket yields are its own, not the customer's", () => {
+    // A quick guard against the copy drifting into a different normaliser: the same two strings
+    // used across the app and the sidecar must produce the same comparison words. "times" is a
+    // date/line-rate word (DATE_OR_TIME_WORDS), so it is dropped on both sides.
+    expect([...clusterWords("Invoice export fails at 14:30 today", "The invoice export times out")].sort()).toEqual(
+      ["export", "fails", "invoice"].sort(),
+    );
+    expect([...clusterWords("Invoice export times out", "")].sort()).toEqual(["export", "invoice"]);
+  });
+});

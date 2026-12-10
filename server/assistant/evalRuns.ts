@@ -26,6 +26,27 @@ const EVAL_USER_IDS = new Set(["eval-customer", "eval-staff"]);
 const AGENT_IDS = new Set<AssistantAgentId>(["support-assistant", "ticket-assistant"]);
 
 /**
+ * Extra accounts this DEV route may open a run for, from EVAL_EXTRA_USER_IDS (comma-separated ids).
+ *
+ * WHY: the queue digest (agents/.../duplicate-cluster-workflow.ts) is a staff tool, and a manager
+ * checking it against the real dev queue needs a staff account whose queue actually holds those
+ * tickets - usually the admin, whose visibility is every ticket. The seeded eval accounts cannot
+ * stand in for that, so a local operator may name real staff ids here. Empty by default, and the
+ * route is already off unless EVAL_RUNS_ENABLED + MASTRA_STUDIO_RUNS are set, so this widens a
+ * local-only door, never a deployed one. Each id is still checked against the run rules below
+ * (active, approved, not a system account), exactly like an eval user. A customer id is refused: the
+ * copilot's rule that a customer never runs the staff agent applies to this door too.
+ */
+export function extraEvalUserIds(env: NodeJS.ProcessEnv = process.env): Set<string> {
+  return new Set(
+    (env.EVAL_EXTRA_USER_IDS ?? "")
+      .split(",")
+      .map((id) => id.trim())
+      .filter(Boolean),
+  );
+}
+
+/**
  * Local development only, decided by an explicit switch rather than by NODE_ENV.
  *
  * The app container that serves local Studio runs the BUILT bundle (Dockerfile: `npm run build`,
@@ -45,16 +66,30 @@ export function evalRunsEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
   return local && env.EVAL_RUNS_ENABLED === "true" && isAssistantEnabled(env);
 }
 
-export function registerEvalRunRoutes(app: Express, env: NodeJS.ProcessEnv = process.env): void {
-  if (!evalRunsEnabled(env)) return;
+export function registerEvalRunRoutes(
+  app: Express,
+  /** Read per REQUEST: the studio stack's env is the container's, added at start, not at import. */
+  envFor: () => NodeJS.ProcessEnv = () => process.env,
+): void {
+  if (!evalRunsEnabled(envFor())) return;
 
   app.post("/api/assistant/eval/run", async (req: Request, res: Response) => {
+    const env = envFor();
     const { userId, agentId } = (req.body ?? {}) as { userId?: unknown; agentId?: unknown };
-    if (typeof userId !== "string" || !EVAL_USER_IDS.has(userId)) {
+    if (typeof userId !== "string" || (!EVAL_USER_IDS.has(userId) && !extraEvalUserIds(env).has(userId))) {
       return res.status(403).json({ error: "not_an_eval_user" });
     }
     if (typeof agentId !== "string" || !AGENT_IDS.has(agentId as AssistantAgentId)) {
       return res.status(400).json({ error: "unknown_agent" });
+    }
+    // An extra id opens a STAFF run for a staff account only; a customer id would run the staff
+    // agent with a customer's token, which runAuth refuses anyway - refuse it here, where it reads.
+    if (!EVAL_USER_IDS.has(userId)) {
+      const { storage } = await import("../storage");
+      const extra = await storage.getUser(userId);
+      if (!extra || (extra.role !== "agent" && extra.role !== "manager" && extra.role !== "admin")) {
+        return res.status(403).json({ error: "not_a_staff_user" });
+      }
     }
     try {
       const { assistantRuns } = await import("./runs");

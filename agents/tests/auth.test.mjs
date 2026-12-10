@@ -79,3 +79,35 @@ test('the Studio token works in development only, scoped to its own resource', a
   assert.equal((await dev.authenticateToken(studioToken, req))?.kind, 'studio');
   assert.equal(await prod.authenticateToken(studioToken, req), null);
 });
+/**
+ * The queue digest is a STAFF workflow, and only its two starting calls are opened to a staff run.
+ *
+ * Before this, a staff run could not start it at all (401), which is why the digest was only ever
+ * run from a script; the workflow's own tools are still authorised by the app as the run's user, so
+ * opening the route grants nothing beyond "this person may run the read-only digest".
+ */
+test('a staff run may start the digest workflow, and nothing else about workflows', async () => {
+  const staff = await auth.authenticateToken(agentToken({ agentId: 'ticket-assistant' }), request('/'));
+  for (const path of [
+    '/api/workflows/duplicate-cluster-digest/create-run',
+    '/api/workflows/duplicate-cluster-digest/start',
+    '/api/workflows/duplicate-cluster-digest/start-async',
+  ]) {
+    assert.equal(auth.authorizeUser(staff, request(path)), true, path);
+  }
+  for (const path of [
+    '/api/workflows',
+    '/api/workflows/duplicate-cluster-digest',
+    '/api/workflows/helpdesk-resolution/start-async',
+    '/api/workflows/duplicate-cluster-digest/runs',
+  ]) {
+    assert.equal(auth.authorizeUser(staff, request(path)), false, path);
+  }
+  // A GET, or a cancel/resume, stays closed.
+  assert.equal(auth.authorizeUser(staff, request('/api/workflows/duplicate-cluster-digest/start-async', { method: 'GET' })), false);
+});
+
+test('a customer run cannot start the digest: their queue is not a support queue', async () => {
+  const customer = await auth.authenticateToken(agentToken({ agentId: 'support-assistant' }), request('/'));
+  assert.equal(auth.authorizeUser(customer, request('/api/workflows/duplicate-cluster-digest/start-async')), false);
+});
