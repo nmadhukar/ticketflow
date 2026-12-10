@@ -44,6 +44,7 @@ const STAFF = [
   "list_teams",
   "list_users",
   "list_notifications",
+  "next_best_action",
 ].sort();
 
 const WRITES = [
@@ -118,9 +119,8 @@ describe("assistant MCP surface", () => {
   });
 
   it("leaves the public server's tool list unchanged", async () => {
-    // 35 since search_proven_solutions joined the read tools (closed tickets that fixed a similar
-    // problem, with the staff reply that resolved each one).
+    // 36 since next_best_action joined the app tools (one ranked, read-only answer per ticket).
     const { tools } = await listFor(createMcpServer({ id: "u1", role: "agent" } as never));
-    expect(tools).toHaveLength(35);
+    expect(tools).toHaveLength(36);
   });
 });

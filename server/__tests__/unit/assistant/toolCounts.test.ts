@@ -40,11 +40,11 @@ describe("Mastra Studio tool counts", () => {
     expect(new Set([...ASSISTANT_READ_TOOLS["support-assistant"], ...ASSISTANT_PROPOSAL_TOOLS["support-assistant"]]).size).toBe(14);
   });
 
-  it("shows 20 tools for the ticket assistant", () => {
-    expect(agentTools("ticket-assistant")).toBe(20);
-    expect(ASSISTANT_READ_TOOLS["ticket-assistant"]).toHaveLength(19);
+  it("shows 21 tools for the ticket assistant", () => {
+    expect(agentTools("ticket-assistant")).toBe(21);
+    expect(ASSISTANT_READ_TOOLS["ticket-assistant"]).toHaveLength(20);
     expect(ASSISTANT_PROPOSAL_TOOLS["ticket-assistant"]).toEqual(["propose_comment"]);
-    expect(new Set([...ASSISTANT_READ_TOOLS["ticket-assistant"], ...ASSISTANT_PROPOSAL_TOOLS["ticket-assistant"]]).size).toBe(20);
+    expect(new Set([...ASSISTANT_READ_TOOLS["ticket-assistant"], ...ASSISTANT_PROPOSAL_TOOLS["ticket-assistant"]]).size).toBe(21);
   });
 
   it("grants every registered ticket tool, or records why it is not granted", () => {

@@ -59,6 +59,7 @@ export const ASSISTANT_READ_TOOLS: Record<AssistantAgentId, readonly string[]> =
     "get_stats",
     "list_activity",
     "list_notifications",
+    "next_best_action",
   ],
 };
 
@@ -68,6 +69,9 @@ export const ASSISTANT_READ_TOOLS: Record<AssistantAgentId, readonly string[]> =
  * Studio count honest - a new tool cannot silently go missing from both agents.
  */
 export const UNGRANTED_TICKET_TOOLS: Record<string, string> = {
+  // Granted to the staff assistant only (next_best_action): the customer's assistant has no queue
+  // to triage, so it is not a customer tool; it is not a ticket tool either, so it is not listed
+  // here (that map is for the ticket tool family).
   create_ticket: "staff assistant proposes a comment; tickets are created by the customer assistant",
   add_comment: "writes on confirm, via propose_comment",
   update_ticket: "staff write, not exposed to a chat",

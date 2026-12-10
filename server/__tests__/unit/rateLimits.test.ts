@@ -123,7 +123,7 @@ describe("M4: /api/mcp has its own limiter, keyed by API key", () => {
     expect(limited.body).toEqual({ error: "too_many_requests", message: expect.stringMatching(/API key/) });
     const other = await listTools(app, 2);
     expect(other.status).toBe(200);
-    expect(other.body.result.tools.length).toBe(35); // 8 ticket tools + 16 app tools (incl. list_routing_options, check_citation, check_duplicate and search_proven_solutions) + 11 document tools (MCP4)
+    expect(other.body.result.tools.length).toBe(36); // 8 ticket tools + 17 app tools (incl. list_routing_options, check_citation, check_duplicate, search_proven_solutions and next_best_action) + 11 document tools (MCP4)
   });
 
   it("the default MCP limit is the generous 600 per 15 minutes", async () => {

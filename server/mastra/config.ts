@@ -69,6 +69,7 @@ export const DEFAULT_TRIAGE_TOOL_ALLOWLIST = [
   "list_teams",
   "list_departments",
   "whoami",
+  "next_best_action",
   "propose_comment",
 ];
 

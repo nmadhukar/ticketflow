@@ -274,6 +274,35 @@ export function registerAppTools(server: McpServer, user: User): void {
       )
   );
 
+  /**
+   * The ranked "what to do now" for ONE ticket: a proven fix from a closed ticket (answer), a live
+   * duplicate of the same customer (merge), or days of silence with no staff reply (escalate/
+   * reply). Every fact is read with the app's own rules (proven solutions scope, the duplicate
+   * detector, ticket history), deterministic and read-only, so the same ticket always answers the
+   * same way. This is the staff agent's first call when a ticket is opened.
+   */
+  server.registerTool(
+    "next_best_action",
+    {
+      description:
+        "What should I do with this ticket NOW? One ranked, read-only answer for one ticket (id or ticket number): 'answer' (a closed ticket with a proven fix matches), 'merge' (a live duplicate of the same customer exists), 'escalate'/'reply' (stale for days, with or without a staff reply), or 'review' (nothing found). Each action has a headline, cited evidence (ticket numbers and titles only) and a 0-1 confidence. Only tickets the caller can see; nothing is written.",
+      inputSchema: z.object({ id: ticketRefArg() }),
+      annotations: { readOnlyHint: true, title: "Next best action" },
+    },
+    (args) =>
+      runTool(async () => {
+        // Resolve a ticket NUMBER to its id first, exactly like get_ticket; an unknown or invisible
+        // ticket is NOT_FOUND (never a leak that it exists outside the caller's scope).
+        const ticketId = await resolveTicketId(args.id);
+        // Imported lazily, like provenSolutions: the tool list must load without the database.
+        const { nextBestActionFor } = await import("../services/tickets/nextBestAction");
+        return guard(async () => {
+          const result = await nextBestActionFor(user, ticketId);
+          return result ?? { error: "NOT_FOUND", message: "Ticket not found" };
+        });
+      })
+  );
+
   server.registerTool(
     "get_stats",
     {
