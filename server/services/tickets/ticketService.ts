@@ -361,8 +361,14 @@ export async function listTickets(
     if (category) filters.push(eq(tasks.category, category));
     if (assigneeId) filters.push(sql`(${assignedToUserSql} AND ${tasks.assigneeId} = ${assigneeId})`);
     if (search) {
+      // Title, description AND ticket number: typing "TKT-2026-0151" (or a part of it) finds the
+      // ticket by its number as well. ILIKE is case-insensitive, so no number-format parsing is needed.
       filters.push(
-        or(ilike(tasks.title, containsPattern(search)), ilike(tasks.description, containsPattern(search)))!
+        or(
+          ilike(tasks.title, containsPattern(search)),
+          ilike(tasks.description, containsPattern(search)),
+          ilike(tasks.ticketNumber, containsPattern(search))
+        )!
       );
     }
     const where = and(...filters);

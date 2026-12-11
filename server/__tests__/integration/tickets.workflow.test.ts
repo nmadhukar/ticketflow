@@ -300,4 +300,24 @@ describe("ticket workflow, meta route and search", () => {
     const filtered = await storage.getVisibleTasksForUser({ userId: admin.id, role: "admin", search: "PRINTER" });
     expect(filtered.map((x: any) => x.id)).toEqual([t.id]);
   });
+
+  it("search matches the ticket number as well as the title and description", async () => {
+    const { adminA, admin } = await actors();
+    const t = (await createTicketAs(adminA, { title: "printer jam" })).body;
+    await createTicketAs(adminA, { title: "unrelated" });
+    expect(t.ticketNumber).toMatch(/^TKT-/);
+
+    // By the full number, case-insensitively, through BOTH search paths.
+    const byNumber = await adminA.get("/api/tasks").query({ search: t.ticketNumber });
+    expect(byNumber.status).toBe(200);
+    const rows: any[] = Array.isArray(byNumber.body) ? byNumber.body : (byNumber.body.tasks ?? []);
+    expect(rows.map((x) => x.id)).toEqual([t.id]);
+
+    const filtered = await storage.getVisibleTasksForUser({
+      userId: admin.id,
+      role: "admin",
+      search: t.ticketNumber.toLowerCase(),
+    });
+    expect(filtered.map((x: any) => x.id)).toEqual([t.id]);
+  });
 });

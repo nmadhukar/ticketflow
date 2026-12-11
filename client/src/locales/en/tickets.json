@@ -13,7 +13,7 @@
     "category": "Category",
     "priority": "Priority",
     "search": "Search tickets...",
-    "searchPlaceholder": "Search by title or description...",
+    "searchPlaceholder": "Search by title, description, or ticket ID...",
     "onlyMyTickets": "Only My Tickets",
     "clearFilters": "Clear filters",
     "page": "Page",

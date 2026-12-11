@@ -191,7 +191,7 @@ const listArgs = z
     priority: z.string().describe("low, medium, high or urgent").optional(),
     category: z.string().optional(),
     assigneeId: z.string().describe("Only tickets assigned to this user id").optional(),
-    search: z.string().describe("Text to find in the title or description").optional(),
+    search: z.string().describe("Text to find in the title, description or ticket number").optional(),
     limit: anyValue()
       .describe('Page size, 1-100 (default 25); a number or a numeric string such as "10"')
       .optional(),

@@ -733,10 +733,12 @@ export class DatabaseStorage implements IStorage {
     if (priority) filters.push(eq(tasks.priority, priority));
     if (category) filters.push(eq(tasks.category, category));
     if (search)
+      // Title, description and ticket number, so a search by "TKT-2026-0151" also matches.
       filters.push(
         or(
           ilike(tasks.title, containsPattern(search)),
-          ilike(tasks.description, containsPattern(search))
+          ilike(tasks.description, containsPattern(search)),
+          ilike(tasks.ticketNumber, containsPattern(search))
         )!
       );
     // Like the rule, assignee_id counts only on user tickets and
