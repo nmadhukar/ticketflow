@@ -1,5 +1,5 @@
 import { Agent } from '@mastra/core/agent';
-import { TokenLimiter } from '@mastra/core/processors';
+import { DescribedTokenLimiter } from './token-limiter.ts';
 import { agentModelWithFallback } from '../config.ts';
 import { loadRunTools, toolsForAgent } from '../mcp.ts';
 import { FORMAT_RULES, SAFETY_RULES } from './rules.ts';
@@ -95,12 +95,12 @@ Never describe other customers' tickets, internal notes, or anything about staff
   // saw the message bounce with no answer and no card.
   defaultOptions: { maxSteps: 8 },
   // Studio's Processors page lists these (ticket-assistant.ts explains why).
-  inputProcessors: [assistantContentFilter() as never, new TokenLimiter(30000)],
+  inputProcessors: [assistantContentFilter() as never, new DescribedTokenLimiter(30000)],
   // Secret shield first, as in ticket-assistant.ts: a reply that would carry a password, key or card
   // number is held back before it can become a proposal, and re-drafted once without it. The tool
   // budget alarm is second: it marks a looping turn FAILED in the trace and changes nothing
   // (tool-budget.ts), so a customer turn that burned its steps on searches is visible, not green.
-  outputProcessors: [secretShield() as never, toolBudgetAlarm() as never, new TokenLimiter(8000)],
+  outputProcessors: [secretShield() as never, toolBudgetAlarm() as never, new DescribedTokenLimiter(8000)],
   // One clean retry for the shield's tripwire. Unset means Mastra treats a retry as a stop.
   maxProcessorRetries: 1,
   // Never remembered in production: a customer's conversation is not saved. A local Studio demo is

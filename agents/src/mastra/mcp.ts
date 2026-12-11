@@ -19,6 +19,23 @@ import { readMcpUrl } from './config.ts';
 type TicketFlowUser = Extract<AssistantUser, { kind: 'ticketflow' }>;
 export const SERVER_NAME = 'ticketflow';
 
+/**
+ * The MCP servers this instance publishes for Studio's MCP Servers page (index.ts `mcpServers`).
+ *
+ * The agents call TicketFlow's endpoint through `createTicketFlowClient` (a client), so this service
+ * is not itself the MCP server - the app is. Studio's page lists `Mastra`'s `mcpServers` config, so
+ * the TicketFlow endpoint is exposed as a PROXY of the same MCPClient whose server configs are
+ * shared (mastracp.mcp.ts `toMCPServerProxies`): Studio shows it as a remote server, its tools, and
+ * its tools on demand, still per-request authorised by the app (sessionFetch). No new credential
+ * is added: each run keeps its own MCP-hop token.
+ */
+export function ticketFlowMcpServers(env: NodeJS.ProcessEnv = process.env) {
+  // Reuse one client instance so the proxy and the agent's tool calls share the same connection
+  // config (and token fetch); creating it here does not connect until the first request.
+  client ??= createTicketFlowClient(env);
+  return client.toMCPServerProxies();
+}
+
 const discoveryUser = new AsyncLocalStorage<TicketFlowUser>();
 
 export function userFrom(requestContext: RequestContext | null | undefined): TicketFlowUser | undefined {

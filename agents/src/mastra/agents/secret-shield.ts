@@ -297,6 +297,9 @@ export function shieldResult({ messages, result, retryCount = 0, state, tracingC
 
 export const secretShield = ({ maxRetries = SECRET_SHIELD_DEFAULT_RETRIES }: SecretShieldOptions = {}) => ({
   id: SECRET_SHIELD_PROCESSOR_ID,
+  // Shown in Studio's Processors page: what this shield does, in one line.
+  description:
+    'Output guard: stops a reply from leaking a password, API key, token or card number - at each streamed delta, each model step (one clean retry), and end of turn.',
   /** Per-delta: the only point where a streamed reply can still be stopped. */
   async processOutputStream(args: StreamArgs) {
     return shieldStreamPart(args);

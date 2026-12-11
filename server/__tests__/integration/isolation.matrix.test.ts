@@ -102,6 +102,15 @@ const ROUTES: RouteSpec[] = [
     allowed: [201],
   },
   { name: "GET /api/tasks/:id/history", call: (a, id) => a.get(`/api/tasks/${id}/history`), allowed: [200] },
+  {
+    // The proactive Next Best Action card: staff only, and only on a ticket they can see. A customer
+    // is refused by the staff gate, an outsider by the visibility rule (both 403).
+    name: "GET /api/next-best-action/:id",
+    call: (a, id) => a.get(`/api/next-best-action/${id}`),
+    allowed: [200],
+    allowedFor: (key) =>
+      key.startsWith("C1:") || key.startsWith("C2:") ? [403] : [200, 403],
+  },
   { name: "GET /api/tasks/:id/attachments", call: (a, id) => a.get(`/api/tasks/${id}/attachments`), allowed: [200] },
   {
     // No file and no S3 in the test env: the gate passes, then 503 (storage off) or 400 (no file).

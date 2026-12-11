@@ -29,6 +29,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { Spinner } from "@/components/ui/spinner";
 import { CommentItem } from "@/components/comments/comment-item";
 import { describeHistoryItem, type TicketHistoryItem } from "@/lib/ticketHistory";
+import NextBestActionCard from "@/components/ticket-next-best-action";
 
 interface TicketDetailProps {
   ticketId: number;
@@ -386,6 +387,23 @@ export default function TicketDetail({ ticketId, onClose }: TicketDetailProps) {
 
   return (
     <div className="flex flex-col gap-4">
+      {/* PROACTIVE: staff see what to do before they ask (idea 5). Fetches itself on open; a
+          customer gets nothing here because the route is staff-only, and the card hides silently. */}
+      {(role === "agent" || role === "manager" || role === "admin") && (
+        <NextBestActionCard
+          ticketId={ticketId}
+          onAction={(action) => {
+            // Jump to the thing to do: the comment box for an answer/follow-up, or the tracker.
+            if (action.action === "answer" || action.action === "reply") {
+              document.getElementById("comment-box")?.scrollIntoView({ behavior: "smooth", block: "center" });
+              document.getElementById("comment-box")?.focus?.();
+            }
+            if (action.action === "merge" || action.action === "escalate") {
+              onClose?.();
+            }
+          }}
+        />
+      )}
       {/* Ticket Header */}
       {ticketError && <div role="alert" className="flex flex-wrap items-center gap-3 text-sm text-destructive">Could not refresh ticket details.<Button variant="outline" onClick={() => refetchTicket()}>Retry ticket</Button></div>}
       <Card className="bg-card">
@@ -602,6 +620,7 @@ export default function TicketDetail({ ticketId, onClose }: TicketDetailProps) {
             <Separator className="my-4" />
             <form onSubmit={handleSubmitComment} className="space-y-4">
               <Textarea
+                id="comment-box"
                 aria-label="Add a comment"
                 placeholder="Add a comment..."
                 value={comment}

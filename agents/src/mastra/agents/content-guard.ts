@@ -28,6 +28,9 @@ export const CONTENT_GUARD_PROCESSOR_ID = 'ticketflow-content-guard';
 // failed in Studio's Traces, keyed on this processor's abort (its id is what it looks for).
 export const assistantContentFilter = () => ({
   id: CONTENT_GUARD_PROCESSOR_ID,
+  // Shown in Studio's Processors page: what this guard does, in one line.
+  description:
+    'Input guard: blocks abusive, insulting or threatening user messages before the model is called. A pasted secret passes to the secret shield instead.',
   async processInput({
     messages,
     abort,

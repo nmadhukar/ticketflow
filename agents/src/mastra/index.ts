@@ -18,9 +18,20 @@ import { helpdeskWorkflow } from './workflows/helpdesk-workflow.ts';
 import { duplicateClusterDigest } from './workflows/duplicate-cluster-workflow.ts';
 import { observability } from './observability.ts';
 import { listStudioToolsFor } from './tool-listing.ts';
+import { studioToolRegistry } from './studio-tools.ts';
+import { ticketFlowMcpServers } from './mcp.ts';
 import { triageAgents } from './triage/schema.ts';
 
 if (startupConfigChecked !== true) throw new Error('[ticketflow-agents] Agents configuration was not checked.');
+
+// Studio's Tools page reads the INSTANCE registry (`new Mastra({ tools })`); the agents resolve
+// theirs per run. Local Studio only: this reuses the same eval run to list the permitted tools.
+const { tools: studioTools, problem: studioToolsProblem } = await studioToolRegistry();
+if (studioToolsProblem) console.warn(studioToolsProblem);
+
+// The one MCP server this instance lists: TicketFlow's own endpoint (a client proxy), so Studio's
+// MCP page shows it with its tools.
+const ticketFlowMcp = ticketFlowMcpServers();
 
 // Registered under their ids, which are also what the auth route allowlist and the app use.
 export const mastra = new Mastra({
@@ -35,11 +46,14 @@ export const mastra = new Mastra({
   // (tone, grounding, invention) and are empty when ASSISTANT_JUDGE_MODEL=none. Spread through
   // unknown: the judge map is typed by its own entry, Mastra's option wants the general scorer.
   scorers: { ...scorers, ...trajectoryScorers, ...(judgeScorers as unknown as Record<string, never>) },
-  // Studio's MCP page lists the MCP servers given to the instance. This service exposes none of its
-  // own: the TicketFlow endpoint its agents CALL is a client (mcp.ts), and each run carries its own
-  // MCP-hop token, so there is no stored server for the page to show. The page reads this list from
-  // Mastra, so it is left empty on purpose.
-  mcpServers: {},
+  // Studio's MCP page lists the MCP servers given to the instance. The one entry is TicketFlow's
+  // endpoint itself, exposed as a proxy of the same MCP client (mcp.ts): Studio shows it as a
+  // remote server with its tools, while the agents still call it directly per run.
+  mcpServers: ticketFlowMcp,
+  // Studio's Tools page: the permitted TicketFlow tools, local Studio only (empty in production).
+  // loadRunTools returns the runtime tools toolFromDefinition builds (real Mastra tools), so one
+  // cast at this boundary is honest and keeps studio-tools.ts free of Mastra's generic signature.
+  tools: studioTools as never,
   // Studio's Workflows page: the helpdesk process, step by step, and the queue-level duplicate digest
   // (one run over the open queue; it reads only and never writes - see the workflow's header).
   workflows: { 'helpdesk-resolution': helpdeskWorkflow, 'duplicate-cluster-digest': duplicateClusterDigest },

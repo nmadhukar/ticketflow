@@ -1,5 +1,5 @@
 import { Agent } from '@mastra/core/agent';
-import { TokenLimiter } from '@mastra/core/processors';
+import { DescribedTokenLimiter } from './token-limiter.ts';
 import { agentModelWithFallback } from '../config.ts';
 import { loadRunTools, toolsForAgent } from '../mcp.ts';
 import { staffMemory } from '../storage.ts';
@@ -70,12 +70,12 @@ export const ticketAssistant = new Agent({
   // Studio's Processors page lists these. A cap keeps one enormous ticket from flooding the
   // prompt; the rules already say to treat ticket text as data, and this enforces the size.
   // AssistantContentFilter first: a blocked message is refused before the limiter runs.
-  inputProcessors: [assistantContentFilter() as never, new TokenLimiter(30000)],
+  inputProcessors: [assistantContentFilter() as never, new DescribedTokenLimiter(30000)],
   // Secret shield FIRST on the way out: it sees the reply before the limiter trims it, and its one
   // clean retry (maxProcessorRetries) re-drafts an answer that would leak a credential into a card.
   // TokenLimiter last: the alarm must count the real trajectory, not a trimmed one. It marks a
   // looping turn FAILED in Studio's Traces and changes no message (agents/tool-budget.ts).
-  outputProcessors: [secretShield() as never, toolBudgetAlarm() as never, new TokenLimiter(8000)],
+  outputProcessors: [secretShield() as never, toolBudgetAlarm() as never, new DescribedTokenLimiter(8000)],
   // The shield's tripwire is the only processor that asks for a retry: one extra model call per
   // leaked answer, never more. Without this value Mastra treats the retry request as a stop.
   maxProcessorRetries: 1,

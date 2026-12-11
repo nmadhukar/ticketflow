@@ -99,6 +99,9 @@ interface ResultArgs {
 export function toolBudgetAlarm({ enabled = true }: { enabled?: boolean } = {}) {
   return {
     id: TOOL_BUDGET_PROCESSOR_ID,
+    // Shown in Studio's Processors page: what this alarm does, in one line.
+    description:
+      'Output guard: marks a turn FAILED in Studio Traces when it looped (repeated reads, the same call twice) or ended with no answer. Changes no message.',
     async processOutputResult({ messages, result, tracingContext }: ResultArgs) {
       if (!enabled) return messages as never;
       // The answer is read the way the eval runner reads it, so "no words" means the same thing in

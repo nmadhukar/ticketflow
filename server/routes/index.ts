@@ -120,6 +120,7 @@ import { getTicketMetaForUser } from "../permissions/tickets";
 import { buildTicketMeta } from "../services/tickets/meta";
 import {
   assertTaskAccess,
+  canAccessTask,
   requireTaskAccess,
   ticketVisibilityWhere,
 } from "../permissions/ticketAccess";
@@ -576,6 +577,32 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   // The by-id routes below that call ticketService (GET, PATCH, DELETE, POST comments) do not
   // add requireTaskAccess(): the service checks access once, as its first step.
+  //
+  // The proactive Next Best Action card (ticket page, staff only). A TOP-LEVEL path, not
+  // /api/tasks/:id/...: in this Express version `/api/tasks/:id` also matches a path that merely
+  // starts with a number (`:id` -> "17/next-best-action"), so a nested route was shadowed.
+  app.get("/api/next-best-action/:id", isAuthenticated, async (req: any, res, next) => {
+    try {
+      const role = String(req.user?.role ?? "");
+      if (!["agent", "manager", "admin"].includes(role)) {
+        return res.status(403).json({ error: "staff_only" });
+      }
+      const taskId = parseInt(req.params.id, 10);
+      const task = await storage.getTask(taskId);
+      if (!task) return res.status(404).json({ error: "not_found" });
+      // The ticket visibility rule, checked explicitly (this handler's body is async, so it must
+      // await it here rather than chain a middleware this admin router may treat differently).
+      if (!(await canAccessTask(req.user, taskId))) {
+        console.log('[NBA-DEBUG]', JSON.stringify({ id: req.user?.id, role: req.user?.role, taskId }));
+        return res.status(403).json({ error: "forbidden", message: "You do not have access to this ticket" });
+      }
+      const { computeNextBestAction } = await import("../services/tickets/nextBestAction");
+      res.json(await computeNextBestAction(req.user, task));
+    } catch (error) {
+      next(ticketErrorToHttp(error));
+    }
+  });
+
   app.get("/api/tasks/:id", isAuthenticated, async (req: any, res, next) => {
     try {
       const taskId = parseInt(req.params.id);
@@ -822,6 +849,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
       next(ticketErrorToHttp(error));
     }
   });
+
+  // Staff-only: the proactive Next Best Action card on the ticket page (server/services/tickets/
+  // nextBestAction.ts). Same tool logic the MCP next_best_action tool uses, one request, no model:
+  // a customer gets nothing to act on here (the card is for staff triage), so it is 403 for them.
+  // Registered above, BEFORE /api/tasks/:id, which matches this path's prefix.
 
   // Task comments
   app.get("/api/tasks/:id/comments", isAuthenticated, requireTaskAccess(), async (req: any, res, next) => {
