@@ -15,6 +15,7 @@
  */
 import type { RequestHandler } from "express";
 import { describeError } from "../http/errors";
+import { copilotMemoryDeps, saveCopilotTurn } from "./memory";
 import { readMastraAgentConfig, type MastraAgentConfig } from "../mastra/config";
 import type { CopilotActor } from "../mastra/agents/ticket-agent";
 import { ensureProposalCard } from "../assistant/proposalCard";
@@ -121,14 +122,21 @@ function buildOnce(
     // reply and no card. The app now proposes it itself, through the same proposals.ts code the tool
     // calls (same validation, guard, audit and 15-minute expiry) - and only after the model's own
     // turn, so a model that did propose always wins.
+    //
+    // ALSO: this agent runs in the APP process and has no Mastra memory (the sidecar owns the
+    // `mastra` schema, the History page and the reopen postmortem). So after each turn the app
+    // copies what was said into the sidecar's memory (copilot/memory.ts), under the keys those
+    // readers look up - otherwise Ask AI conversations were never saved anywhere.
     const withCard: RequestHandler = (req, res, next) => {
-      const mention = req.method === "POST" && /\/run$/.test(req.originalUrl.split("?")[0]);
-      if (mention) {
+      const runPath = req.method === "POST" && /\/run$/.test(req.originalUrl.split("?")[0]);
+      if (runPath) {
         res.once("close", () =>
           void ensureProposalCard({ user: actor.user, agentId: "support-assistant" }, req.body).catch(
             (error: unknown) => console.error(`assistant proposal fallback failed [${error instanceof Error ? error.name : "error"}]`),
           ),
         );
+        // Capture this turn's text as it streams, and save it to the sidecar when the response ends.
+        attachTurnCapture(req, res, actor.user);
       }
       handler(req, res, next);
     };
@@ -148,6 +156,120 @@ function buildOnce(
 /** True when path is the base path itself or a child of it. */
 function isUnderBasePath(path: string, basePath: string): boolean {
   return path === basePath || path.startsWith(`${basePath}/`);
+}
+
+/** The one turn the run is about: its user text (from the request body) and its assistant text. */
+export interface CapturedTurn {
+  threadId: string | null;
+  userText: string;
+  assistantText: string;
+}
+
+/**
+ * The newest user message in the run body: CopilotKit sends the whole conversation in `messages`,
+ * so the last one with role "user" is what this turn asked. Pure, so a test can pin it.
+ */
+export function newestUserTextFromBody(body: unknown): string {
+  const messages = (body as { messages?: unknown } | undefined)?.messages;
+  if (!Array.isArray(messages)) return "";
+  for (let i = messages.length - 1; i >= 0; i -= 1) {
+    const m = messages[i] as { role?: unknown; content?: unknown } | undefined;
+    if (!m || m.role !== "user") continue;
+    const text = textOfContent(m.content);
+    if (text) return text;
+  }
+  return "";
+}
+
+/** A message content in any CopilotKit/AG-UI shape: a string, or an array of text parts. */
+function textOfContent(content: unknown): string {
+  if (typeof content === "string") return content.trim();
+  if (!Array.isArray(content)) return "";
+  return content
+    .filter((p): p is { type?: unknown; text?: string } => !!p && typeof p === "object")
+    .filter((p) => typeof p.text === "string" && (p.type === undefined || p.type === "text"))
+    .map((p) => p.text!.trim())
+    .filter(Boolean)
+    .join("\n");
+}
+
+/**
+ * Reads one AG-UI SSE line ("data: {...}") into the assistant's reply text it carries. Returns
+ * null for any non-text event: a run also streams tool calls and state, which are not the answer.
+ * Pure, so the SSE reading is testable without a server.
+ */
+export function assistantTextFromSseLine(line: string): string | null {
+  const trimmed = line.trim();
+  if (!trimmed.startsWith("data:")) return null;
+  let event: { type?: unknown; delta?: unknown; message?: { content?: unknown } };
+  try {
+    event = JSON.parse(trimmed.slice(5).trim()) as typeof event;
+  } catch {
+    return null;
+  }
+  if (event.type === "TEXT_MESSAGE_CONTENT" && typeof event.delta === "string") return event.delta;
+  // Some bridges send a whole message in one event rather than deltas.
+  if (event.type === "TEXT_MESSAGE_CHUNK" && typeof event.delta === "string") return event.delta;
+  if (event.type === "TEXT_MESSAGE_CHUNK" && !event.delta && typeof event.message?.content === "string") {
+    return event.message.content;
+  }
+  return null;
+}
+
+/**
+ * Captures the turn's text from the streamed run response and, when the response ends, copies it
+ * into the sidecar memory (copilot/memory.ts) so the History page and the reopen postmortem have
+ * something to read. A bookkeeping side-effect: it must never change the response or fail the
+ * request, so every hook is wrapped and the save is fire-and-forget.
+ */
+export function attachTurnCapture(
+  req: { body?: unknown },
+  res: { write?: unknown; end?: unknown },
+  user: User,
+  deps: ReturnType<typeof copilotMemoryDeps> | undefined = undefined,
+): void {
+  const threadId = typeof (req.body as { threadId?: unknown } | undefined)?.threadId === "string"
+    ? (req.body as { threadId: string }).threadId
+    : null;
+  // No thread id means there is no thread to file this under: nothing to capture.
+  if (!threadId) return;
+  const turn: CapturedTurn = { threadId, userText: newestUserTextFromBody(req.body), assistantText: "" };
+  const originalWrite = res.write;
+  const originalEnd = res.end;
+  if (typeof originalWrite === "function") {
+    (res as { write: unknown }).write = function (this: unknown, ...args: unknown[]): boolean {
+      try {
+        const chunk = args[0];
+        const text = typeof chunk === "string" ? chunk : Buffer.isBuffer(chunk) ? chunk.toString("utf8") : "";
+        if (text) {
+          for (const line of text.split("\n")) {
+            const delta = assistantTextFromSseLine(line);
+            if (delta) turn.assistantText += delta;
+          }
+        }
+      } catch {
+        /* a parse failure must not break the stream */
+      }
+      return (originalWrite as (...a: unknown[]) => boolean).apply(this, args);
+    } as never;
+  }
+  if (typeof originalEnd === "function") {
+    (res as { end: unknown }).end = function (this: unknown, ...args: unknown[]): unknown {
+      try {
+        const memoryDeps = deps === undefined ? copilotMemoryDeps() : deps;
+        const captured = turn.assistantText.trim();
+        if (memoryDeps && (turn.userText || captured)) {
+          const toSave: Array<{ role: "user" | "assistant"; text: string }> = [];
+          if (turn.userText) toSave.push({ role: "user", text: turn.userText });
+          if (captured) toSave.push({ role: "assistant", text: captured });
+          void saveCopilotTurn(memoryDeps, user, threadId, toSave).catch(() => undefined);
+        }
+      } catch {
+        /* bookkeeping only */
+      }
+      return (originalEnd as (...a: unknown[]) => unknown).apply(this, args);
+    } as never;
+  }
 }
 
 /**

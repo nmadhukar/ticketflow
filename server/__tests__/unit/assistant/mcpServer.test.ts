@@ -45,6 +45,7 @@ const STAFF = [
   "list_users",
   "list_notifications",
   "next_best_action",
+  "reopen_postmortem",
 ].sort();
 
 const WRITES = [
@@ -119,8 +120,8 @@ describe("assistant MCP surface", () => {
   });
 
   it("leaves the public server's tool list unchanged", async () => {
-    // 36 since next_best_action joined the app tools (one ranked, read-only answer per ticket).
+    // 37 since reopen_postmortem joined the app tools (one read-only analysis per reopened ticket).
     const { tools } = await listFor(createMcpServer({ id: "u1", role: "agent" } as never));
-    expect(tools).toHaveLength(36);
+    expect(tools).toHaveLength(37);
   });
 });

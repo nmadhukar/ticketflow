@@ -68,6 +68,11 @@ const HISTORY_ROUTES: Array<[method: string, path: RegExp]> = [
   ['GET', new RegExp(`^/api/memory/threads/${THREAD_ID}$`)],
   ['GET', new RegExp(`^/api/memory/threads/${THREAD_ID}/messages$`)],
   ['DELETE', new RegExp(`^/api/memory/threads/${THREAD_ID}$`)],
+  // The in-app copilot (Ask AI) runs in the APP process, not here, so its turn is saved into this
+  // sidecar's memory by the app after the turn - under the same user:<id> / u:<id>:<thread> keys
+  // the History page and the reopen postmortem read. Staff only (isHistoryRoute's agentId), and
+  // Mastra's own route scopes the write to the authenticated user's resource.
+  ['POST', /^\/api\/memory\/save-messages$/],
 ];
 
 export function isHistoryRoute(method: string, url: URL): boolean {
@@ -161,7 +166,21 @@ export class TicketFlowSessionAuth extends MastraAuthProvider<AssistantUser> {
     // as the signed-in user; the agent token it presents already names that user and run. The route
     // itself refuses with 404 when MASTRA_TRIAGE_MODEL is unset, so this only opens a closed door
     // that an opted-in deployment means to open.
-    if (raw.method.toUpperCase() === 'POST' && url.pathname === '/api/triage') {
+    // Custom apiRoutes mount at the bare path: /triage, not /api/triage (registerCustomApiRoutes
+    // registers this.app[method](route.path) without the /api prefix).
+    if (raw.method.toUpperCase() === 'POST' && (url.pathname === '/triage' || url.pathname === '/api/triage')) {
+      return true;
+    }
+    // The reopen postmortem (postmortem/route.ts): the staff agent grades the saved run behind one
+    // ticket. Staff only (it reads a staff thread), POST only, and the route itself answers 404 when
+    // history or the judge model is off - so this opens no door an operator did not open.
+    // Same bare-path rule as /triage: the route mounts at /postmortem. /api/postmortem is kept for
+    // callers that predate this fix; it is unreachable, so letting it through costs nothing.
+    if (
+      user.agentId === HISTORY_AGENT_ID &&
+      raw.method.toUpperCase() === 'POST' &&
+      (url.pathname === '/postmortem' || url.pathname === '/api/postmortem')
+    ) {
       return true;
     }
     return user.agentId === HISTORY_AGENT_ID && isHistoryRoute(raw.method, url);

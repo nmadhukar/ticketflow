@@ -47,10 +47,25 @@ test('a user may run only their own agent, and nothing else under it', async () 
 
 test('the create-time triage endpoint is open to an app run, as POST only', async () => {
   const customer = await auth.authenticateToken(agentToken({ agentId: 'support-assistant' }), request('/'));
+  // Custom apiRoutes mount at the BARE path: /triage (see registerCustomApiRoutes).
+  assert.equal(auth.authorizeUser(customer, request('/triage')), true);
   assert.equal(auth.authorizeUser(customer, request('/api/triage')), true);
   // Any other method, and anything else, stays closed.
+  assert.equal(auth.authorizeUser(customer, request('/triage', { method: 'GET' })), false);
   assert.equal(auth.authorizeUser(customer, request('/api/triage', { method: 'GET' })), false);
+  assert.equal(auth.authorizeUser(customer, request('/triage/extra')), false);
   assert.equal(auth.authorizeUser(customer, request('/api/triage/extra')), false);
+});
+
+test('the reopen postmortem is open to the staff agent only, as POST only', async () => {
+  const staff = await auth.authenticateToken(agentToken({ agentId: 'ticket-assistant' }), request('/'));
+  const customer = await auth.authenticateToken(agentToken({ agentId: 'support-assistant' }), request('/'));
+  assert.equal(auth.authorizeUser(staff, request('/postmortem')), true);
+  assert.equal(auth.authorizeUser(staff, request('/api/postmortem')), true);
+  // Customers never read a staff thread, and any other method stays closed.
+  assert.equal(auth.authorizeUser(customer, request('/postmortem')), false);
+  assert.equal(auth.authorizeUser(staff, request('/postmortem', { method: 'GET' })), false);
+  assert.equal(auth.authorizeUser(staff, request('/postmortem/extra')), false);
 });
 
 test('history routes are open to the staff agent only, for its own agentId', async () => {

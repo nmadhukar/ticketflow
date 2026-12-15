@@ -28,7 +28,7 @@ const agentTools = (agentId: keyof typeof ASSISTANT_READ_TOOLS) =>
   ASSISTANT_READ_TOOLS[agentId].length + ASSISTANT_PROPOSAL_TOOLS[agentId].length;
 
 describe("Mastra Studio tool counts", () => {
-  it("shows 14 tools for the support assistant", () => {
+  it("shows 21 tools for the support assistant", () => {
     expect(agentTools("support-assistant")).toBe(14);
     expect(ASSISTANT_READ_TOOLS["support-assistant"]).toHaveLength(11);
     expect(ASSISTANT_PROPOSAL_TOOLS["support-assistant"]).toEqual([
@@ -40,11 +40,12 @@ describe("Mastra Studio tool counts", () => {
     expect(new Set([...ASSISTANT_READ_TOOLS["support-assistant"], ...ASSISTANT_PROPOSAL_TOOLS["support-assistant"]]).size).toBe(14);
   });
 
-  it("shows 21 tools for the ticket assistant", () => {
-    expect(agentTools("ticket-assistant")).toBe(21);
-    expect(ASSISTANT_READ_TOOLS["ticket-assistant"]).toHaveLength(20);
+  it("shows 22 tools for the ticket assistant", () => {
+    // 21 reads + propose_comment. The 21st read is reopen_postmortem (staff only).
+    expect(agentTools("ticket-assistant")).toBe(22);
+    expect(ASSISTANT_READ_TOOLS["ticket-assistant"]).toHaveLength(21);
     expect(ASSISTANT_PROPOSAL_TOOLS["ticket-assistant"]).toEqual(["propose_comment"]);
-    expect(new Set([...ASSISTANT_READ_TOOLS["ticket-assistant"], ...ASSISTANT_PROPOSAL_TOOLS["ticket-assistant"]]).size).toBe(21);
+    expect(new Set([...ASSISTANT_READ_TOOLS["ticket-assistant"], ...ASSISTANT_PROPOSAL_TOOLS["ticket-assistant"]]).size).toBe(22);
   });
 
   it("grants every registered ticket tool, or records why it is not granted", () => {

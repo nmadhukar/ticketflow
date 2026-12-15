@@ -146,7 +146,8 @@ export async function runStructuredTriage(
   const fetchImpl = opts.fetch ?? fetch;
   const timeoutMs = opts.timeoutMs ?? DEFAULT_TRIAGE_TIMEOUT_MS;
   try {
-    const res = await fetchImpl(new URL("/api/triage", triageAgentUrl(env)), {
+    // Custom apiRoutes mount at the bare path, not under /api (see server/assistant/postmortem.ts).
+    const res = await fetchImpl(new URL("/triage", triageAgentUrl(env)), {
       method: "POST",
       headers: {
         Authorization: `Bearer ${run.agentToken}`,

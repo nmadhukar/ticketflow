@@ -218,12 +218,32 @@ export function createTicketAgent(
   // marker is set per tool execution (see bindToolsToRun): that is the only point guaranteed to
   // be inside the run, because Mastra executes tools on its own async chain.
 
+  // The run's conversation: the AG-UI bridge calls stream(input, { memory: { thread, resource } }),
+  // and `thread` is the browser's thread id. The reopen postmortem needs it to find the saved
+  // conversation, so it is injected as a system note (bridge.ts does the same for the sidecar):
+  // the model can then pass it to reopen_postmortem when a ticket was reopened.
+  const threadIdOf = (options: unknown): string | null => {
+    const thread = (options as { memory?: { thread?: unknown } } | undefined)?.memory?.thread;
+    return typeof thread === "string" && thread.length > 0 ? thread : null;
+  };
+  const withThreadNote = (input: unknown, options: unknown): unknown => {
+    const threadId = threadIdOf(options);
+    if (!threadId || !input || typeof input !== "object") return input;
+    const note = {
+      role: "system",
+      content: `Current conversation thread id: ${threadId}. When a ticket has been reopened and you are asked why it came back, call reopen_postmortem with the ticket and this thread id.`,
+    };
+    const messages = (input as { messages?: unknown }).messages;
+    if (Array.isArray(messages)) return { ...(input as object), messages: [...messages, note] };
+    return { ...(input as object), messages: [note] };
+  };
+
   // `generate` finishes before it returns, so the run can be opened around the promise.
   const generate = agent.generate.bind(agent) as (...args: unknown[]) => Promise<unknown>;
   (agent as unknown as Record<string, unknown>).generate = (...args: unknown[]) => {
     captureTurn(args[0]);
     const run = openRun(actor);
-    return generate(...args).finally(run.close);
+    return generate(withThreadNote(args[0], args[1]), ...(args.slice(1) as never[])).finally(run.close);
   };
 
   // `stream` returns at once; the model's tool calls happen while the caller consumes it, so the
@@ -232,7 +252,7 @@ export function createTicketAgent(
   const stream = agent.stream.bind(agent) as (...args: unknown[]) => unknown;
   (agent as unknown as Record<string, unknown>).stream = (...args: unknown[]) => {
     captureTurn(args[0]);
-    const result = stream(...args) as Record<string, unknown>;
+    const result = stream(withThreadNote(args[0], args[1]), ...(args.slice(1) as never[])) as Record<string, unknown>;
     const source = result?.fullStream;
     if (!source || typeof (source as AsyncIterable<unknown>)[Symbol.asyncIterator] !== "function") {
       return result;

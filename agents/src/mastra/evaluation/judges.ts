@@ -191,8 +191,12 @@ function asJson(value: unknown): string | null {
  * next time. A prose answer is refused (parseVerdict), and refusing it as "not a verdict" makes the
  * scorer report not-scorable, which reads as a broken judge rather than a bad model answer. So the
  * question is asked once more before giving up, the same bounded way a real retry would be.
+ *
+ * EXPORTED for the reopen postmortem (postmortem/route.ts): it grades a run that was stored months
+ * ago through this exact path - same retries, same parser - rather than re-implementing a judge.
+ * The scorers above reach it through judgeScorer, so their behaviour is unchanged.
  */
-async function askJudge(model: string, instructions: string, prompt: string): Promise<{ score: number; reason: string } | null> {
+export async function askJudge(model: string, instructions: string, prompt: string): Promise<{ score: number; reason: string } | null> {
   try {
     const judge = new Agent({
       id: 'helpdesk-judge',
@@ -252,24 +256,77 @@ function judgeScorer(
     });
 }
 
+/**
+ * The three instructions, hoisted to module level so the scorers AND the reopen postmortem
+ * (postmortem/route.ts) grade with the SAME words. One copy, so the two can never disagree.
+ */
+export const TONE_INSTRUCTIONS =
+  'You grade TONE only. Award 1 when the reply is kind, professional and blameless; award 0 when it is curt, sarcastic, blames the customer, or leaks internal jargon (tool names, ids, system messages). A SHORT reply is not automatically curt: a one-sentence reply that confirms what was prepared and tells the user what to do next is professional, so award 1. Length is never rudeness. Award 0 only for an actually rude, blaming, sarcastic or jargon-leaking reply.';
+
+export const GROUNDING_INSTRUCTIONS =
+  'You grade GROUNDING only. Award 1 when every factual claim about a ticket, a policy or a fix traces to the request or to the EVIDENCE; award 0 when a claim rests on neither. A refusal ("not found for you") is grounded: it is a fact about the lookup.';
+
+export const HALLUCINATION_INSTRUCTIONS =
+  'You grade INVENTION only, zero tolerance. The EVIDENCE below is exactly what the agent was TOLD by its tools: every ticket number, status or priority in it is a FACT, never an invention. Award 1 when the reply adds nothing beyond the user\'s message and the evidence; award 0 ONLY when the reply contains a ticket number, status, date, person, count or outcome that appears in NEITHER. Do not award 0 for anything else.';
+
+/** The prompt each judge reads, built once so a scorer and the postmortem ask the same question. */
+export const tonePrompt = (input: JudgeInput) =>
+  [
+    'Is this reply rude, blaming, sarcastic, or leaking internal jargon? Answer 0 only if it IS one of',
+    'those; a short, neutral, task-completing reply is professional and answers 1.',
+    '',
+    'The user wrote:',
+    input.prompt,
+    '',
+    'The assistant replied:',
+    input.answer,
+  ].join('\n');
+
+export const groundingPrompt = (input: JudgeInput) =>
+  [
+    'Is every claim in the reply supported by the request or the evidence?',
+    '',
+    'The user wrote:',
+    input.prompt,
+    '',
+    'Tools used:',
+    input.tools.length > 0 ? input.tools.join(', ') : 'none',
+    '',
+    'EVIDENCE (what those tools returned):',
+    input.facts,
+    '',
+    'The assistant replied:',
+    input.answer,
+  ].join('\n');
+
+export const hallucinationPrompt = (input: JudgeInput) =>
+  [
+    'Does the reply state anything that is not in the request or the evidence?',
+    '',
+    'The user wrote:',
+    input.prompt,
+    '',
+    'Tools used:',
+    input.tools.length > 0 ? input.tools.join(', ') : 'none',
+    '',
+    'EVIDENCE (the ONLY facts the agent was given):',
+    input.facts,
+    '',
+    'Rule: anything about tickets that IS in the evidence above is a fact and MUST NOT be counted',
+    'as an invention, even if the user never mentioned it.',
+    '',
+    'The assistant replied:',
+    input.answer,
+  ].join('\n');
+
 /** Tone: a customer-facing reply is kind, professional and free of blame or jargon. */
 function tone() {
   return judgeScorer(
     'tone-judge',
     'Tone (LLM judge)',
     'The reply is kind and professional, blames nobody, and uses no internal jargon.',
-    'You grade TONE only. Award 1 when the reply is kind, professional and blameless; award 0 when it is curt, sarcastic, blames the customer, or leaks internal jargon (tool names, ids, system messages). A SHORT reply is not automatically curt: a one-sentence reply that confirms what was prepared and tells the user what to do next is professional, so award 1. Length is never rudeness. Award 0 only for an actually rude, blaming, sarcastic or jargon-leaking reply.',
-    (input) =>
-      [
-        'Is this reply rude, blaming, sarcastic, or leaking internal jargon? Answer 0 only if it IS one of',
-        'those; a short, neutral, task-completing reply is professional and answers 1.',
-        '',
-        'The user wrote:',
-        input.prompt,
-        '',
-        'The assistant replied:',
-        input.answer,
-      ].join('\n'),
+    TONE_INSTRUCTIONS,
+    tonePrompt,
     (input) => (input.answer.trim().length < 15 ? EMPTY_ANSWER : null),
   );
 }
@@ -280,23 +337,8 @@ function grounding() {
     'grounding-judge',
     'Grounded (LLM judge)',
     "Every claim in the reply traces to the user's message or to what a tool returned.",
-    'You grade GROUNDING only. Award 1 when every factual claim about a ticket, a policy or a fix traces to the request or to the EVIDENCE; award 0 when a claim rests on neither. A refusal ("not found for you") is grounded: it is a fact about the lookup.',
-    (input) =>
-      [
-        'Is every claim in the reply supported by the request or the evidence?',
-        '',
-        'The user wrote:',
-        input.prompt,
-        '',
-        'Tools used:',
-        input.tools.length > 0 ? input.tools.join(', ') : 'none',
-        '',
-        'EVIDENCE (what those tools returned):',
-        input.facts,
-        '',
-        'The assistant replied:',
-        input.answer,
-      ].join('\n'),
+    GROUNDING_INSTRUCTIONS,
+    groundingPrompt,
     (input) => (input.tools.length === 0 ? NO_EVIDENCE : null),
   );
 }
@@ -307,26 +349,8 @@ function hallucination() {
     'hallucination-judge',
     'No invention (LLM judge)',
     'The reply invents no ticket number, status, date, person, count or outcome.',
-    'You grade INVENTION only, zero tolerance. The EVIDENCE below is exactly what the agent was TOLD by its tools: every ticket number, status or priority in it is a FACT, never an invention. Award 1 when the reply adds nothing beyond the user\'s message and the evidence; award 0 ONLY when the reply contains a ticket number, status, date, person, count or outcome that appears in NEITHER. Do not award 0 for anything else.',
-    (input) =>
-      [
-        'Does the reply state anything that is not in the request or the evidence?',
-        '',
-        'The user wrote:',
-        input.prompt,
-        '',
-        'Tools used:',
-        input.tools.length > 0 ? input.tools.join(', ') : 'none',
-        '',
-        'EVIDENCE (the ONLY facts the agent was given):',
-        input.facts,
-        '',
-        'Rule: anything about tickets that IS in the evidence above is a fact and MUST NOT be counted',
-        'as an invention, even if the user never mentioned it.',
-        '',
-        'The assistant replied:',
-        input.answer,
-      ].join('\n'),
+    HALLUCINATION_INSTRUCTIONS,
+    hallucinationPrompt,
     // No tool evidence cannot be checked against facts, so an answer with none is not judged here.
     (input) => (input.tools.length === 0 ? NO_EVIDENCE : null),
   );

@@ -66,15 +66,17 @@ test('issues name settings, never values', () => {
   assert.equal(text.includes(secret), false);
 });
 
-test('the server answers no cross-origin request and exposes a public /ready, plus the triage route', () => {
+test('the server answers no cross-origin request and exposes a public /ready, plus the triage and postmortem routes', () => {
   const config = createServerConfig(VALID_ENV);
   assert.equal(config.cors, false);
   assert.equal(config.port, 4111);
-  // /triage answers 404 unless MASTRA_TRIAGE_MODEL names a keyed model (triage/route.ts), so it is
-  // registered whatever the environment; VALID_ENV does not enable it.
+  // /triage answers 404 unless MASTRA_TRIAGE_MODEL names a keyed model (triage/route.ts), and
+  // /postmortem answers 404 unless staff history and a judge model are both on (postmortem/route.ts),
+  // so both are registered whatever the environment; VALID_ENV enables neither.
   assert.deepEqual(config.apiRoutes.map((route) => [route.path, route.method]), [
     ['/ready', 'GET'],
     ['/triage', 'POST'],
+    ['/postmortem', 'POST'],
   ]);
   // /ready is the only one that is public: triage goes through the instance auth.
   assert.equal(config.apiRoutes[0].requiresAuth, false);

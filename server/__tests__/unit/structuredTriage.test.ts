@@ -72,7 +72,7 @@ describe("structured triage: the call", () => {
     expect(open).toHaveBeenCalledWith("customer-1", "support-assistant");
     expect(end).toHaveBeenCalledTimes(1);
     const [url, init] = (fetchImpl as jest.Mock).mock.calls[0];
-    expect(String(url)).toContain("/api/triage");
+    expect(String(url)).toContain("/triage");
     expect(init.headers.Authorization).toBe("Bearer agent-token");
     expect(init.headers["X-TicketFlow-MCP-Session"]).toBe("mcp-token");
     expect(JSON.parse(init.body)).toMatchObject({ subject: "Invoice export times out", teams: TEAMS });

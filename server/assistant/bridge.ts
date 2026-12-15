@@ -149,7 +149,16 @@ export function staffAgentClass<C extends new (...args: never[]) => MastraAgentL
   return class StaffMastraAgent extends Base {
     run(input: RunInput) {
       const scoped = mastraThreadId(userId, input.threadId);
-      return super.run({ ...input, threadId: scoped, messages: memory ? newestTurn(input.messages) : input.messages }).pipe(
+      // Reopen postmortem needs the thread id of "the conversation that answered" the ticket.
+      // The model is never given one otherwise, so supply the current conversation's thread id here.
+      const threadNote: { role: string; content?: string } = {
+        role: "system",
+        content: `Current conversation thread id: ${input.threadId}. When a ticket has been reopened and you are asked why it came back, call reopen_postmortem with the ticket and this thread id.`,
+      };
+      const messages = memory
+        ? newestTurn([...input.messages, threadNote])
+        : [...input.messages, threadNote];
+      return super.run({ ...input, threadId: scoped, messages }).pipe(
         map((event) =>
           event && typeof event === "object" && (event as { threadId?: unknown }).threadId === scoped ? { ...event, threadId: input.threadId } : event,
         ),

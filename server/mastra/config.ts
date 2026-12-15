@@ -70,6 +70,8 @@ export const DEFAULT_TRIAGE_TOOL_ALLOWLIST = [
   "list_departments",
   "whoami",
   "next_best_action",
+  // Why a reopened ticket came back, graded from its SAVED run (postmortem/route.ts). Read-only.
+  "reopen_postmortem",
   "propose_comment",
 ];
 

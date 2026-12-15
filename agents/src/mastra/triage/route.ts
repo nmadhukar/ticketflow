@@ -1,5 +1,6 @@
 /**
- * POST /api/triage - the structured triage endpoint.
+ * POST /triage - the structured triage endpoint (the BARE path; see postmortem/route.ts for why
+ * custom apiRoutes are not under /api).
  *
  * The whole feature is one agent.generate() call with a schema, so there is nothing to parse and
  * nothing to repair: the reply is either an object that matches triageSchema or an error that names
@@ -37,6 +38,7 @@ export function settledTriage(result: TriageResult, teams: Array<{ id: number }>
 }
 
 export function createTriageRoute(env: NodeJS.ProcessEnv = process.env) {
+  // The bare path; /api/triage is a plain 404 (built-in routes alone get the /api prefix).
   return registerApiRoute('/triage', {
     method: 'POST',
     handler: async (c) => {

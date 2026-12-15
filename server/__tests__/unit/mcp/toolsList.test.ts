@@ -27,6 +27,9 @@ import { MCP_INSTRUCTIONS, createMcpServer } from "../../../mcp/server";
 import { mcpUploadLimitBytes } from "../../../services/documents/types";
 import { TicketError } from "../../../services/tickets/ticketError";
 import * as service from "../../../services/tickets/ticketService";
+// reopen_postmortem (appTools) bridges to the assistant sidecar; listing it needs none of that.
+jest.mock("../../../assistant/postmortem", () => ({}));
+jest.mock("../../../assistant/runs", () => ({}));
 
 const USER = { id: "u1", role: "agent" } as never;
 
@@ -39,7 +42,7 @@ async function connect() {
 }
 
 describe("MCP tools/list", () => {
-  it("lists exactly the eight ticket tools, the sixteen app tools (MCP2, plus list_routing_options for the copilot, search_proven_solutions and next_best_action) and the eleven document tools (MCP4), each with a description and an object input schema", async () => {
+  it("lists exactly the eight ticket tools, the seventeen app tools (MCP2, plus list_routing_options for the copilot, search_proven_solutions, next_best_action and reopen_postmortem) and the eleven document tools (MCP4), each with a description and an object input schema", async () => {
     const { client } = await connect();
     const { tools } = await client.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual(
@@ -66,6 +69,7 @@ describe("MCP tools/list", () => {
         "mark_notifications_read",
         "list_activity",
         "next_best_action",
+        "reopen_postmortem",
         "get_ticket_history",
         "check_duplicate",
         "search_documents",
@@ -82,7 +86,7 @@ describe("MCP tools/list", () => {
         "update_knowledge_article",
       ].sort()
     );
-    expect(tools).toHaveLength(36);
+    expect(tools).toHaveLength(37);
     for (const t of tools) {
       expect(typeof t.description).toBe("string");
       expect((t.description ?? "").length).toBeGreaterThan(10);

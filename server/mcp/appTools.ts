@@ -65,6 +65,18 @@ const knowledgeQuery = z.object({
 
 const activityQuery = z.object({ limit: limitField(10) });
 
+/** The saved conversation names a thread id; the same characters history.ts accepts (THREAD_ID). */
+const reopenPostmortemInput = z.object({
+  id: ticketRefArg(),
+  threadId: z
+    .string()
+    .trim()
+    .min(1)
+    .max(120)
+    .regex(/^[A-Za-z0-9_-]+$/)
+    .describe('The saved conversation that answered this ticket: the thread id from the chat or the History page'),
+});
+
 const notificationsQuery = z.object({
   unreadOnly: z.boolean().default(true),
   since: z.string().datetime({ offset: true, message: "Must be an ISO 8601 date-time, e.g. 2026-10-03T09:00:00Z" }).optional(),
@@ -300,6 +312,41 @@ export function registerAppTools(server: McpServer, user: User): void {
           const result = await nextBestActionFor(user, ticketId);
           return result ?? { error: "NOT_FOUND", message: "Ticket not found" };
         });
+      })
+  );
+
+  /**
+   * Why did this ticket come back? One read-only analysis of the SAVED run that answered it, graded
+   * with the same judges the eval harness uses, reduced to one likely cause and one next step.
+   *
+   * It is staff-only by construction: the saved conversation is a staff conversation, so the app's
+   * own ticket access decides whether the ticket half is visible at all (getTicket), and the sidecar
+   * only reads the caller's own thread. Nothing is written, and "no saved run" is a real answer.
+   */
+  server.registerTool(
+    "reopen_postmortem",
+    {
+      description:
+        "Why did this ticket come back? Grades the SAVED assistant run that answered this ticket with the eval judges and returns one likely cause (fabricated, ungrounded, wrong-fix, incomplete, no-answer), one suggested next tool, a headline and the findings it rests on. Read-only: nothing is changed. Requires the threadId of the saved conversation; when the deployment has no saved run, returns { available: false, unavailable: 'no saved run' }. Only tickets the caller can see.",
+      inputSchema: reopenPostmortemInput,
+      annotations: { readOnlyHint: true, title: "Reopen postmortem" },
+    },
+    (args) =>
+      runTool(async () => {
+        const ticketId = await resolveTicketId(args.id);
+        // Imported lazily like provenSolutions: the tool list must load without the database.
+        const [{ reopenPostmortem }, { assistantRuns }] = await Promise.all([
+          import("../assistant/postmortem"),
+          import("../assistant/runs"),
+        ]);
+        return guard(() =>
+          reopenPostmortem(
+            { runs: async () => assistantRuns(), agentUrl: process.env.ASSISTANT_AGENT_URL?.trim() || "http://127.0.0.1:4111" },
+            user,
+            ticketId,
+            args.threadId,
+          ),
+        );
       })
   );
 

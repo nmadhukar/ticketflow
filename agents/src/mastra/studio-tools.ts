@@ -36,3 +36,64 @@ export async function studioToolRegistry(
     return { tools: {}, problem };
   }
 }
+
+/**
+ * Studio's Tools page reads the INSTANCE registry, which `index.ts` fills at module load. That
+ * boot-time fetch fails whenever the app container is not up yet (a fresh `docker compose up`,
+ * a crash-restart of the app) - and the empty registry then stays empty for the life of the
+ * process, because nothing ever retries: the page shows "No Tools yet" until Studio is restarted.
+ *
+ * This fills it ON DEMAND instead. `GET /api/tools` asks for `mastra.listTools()`; if that is
+ * empty and local Studio is on (`MASTRA_STUDIO_NO_AUTH=true`), we load the tools once and add them
+ * to the instance registry, then let the route answer. A failure is reported but never breaks
+ * the request (the page then shows its normal empty state, not an error).
+ *
+ * Exported so a test can drive it with a fake mastra without booting the server.
+ */
+export async function ensureStudioToolsRegistered(
+  mastra: {
+    listTools: () => Record<string, unknown> | undefined;
+    addTool: (tool: unknown, key?: string) => void;
+  },
+  env: NodeJS.ProcessEnv = process.env,
+): Promise<boolean> {
+  if (env.MASTRA_STUDIO_NO_AUTH !== 'true') return false;
+  // Already filled at boot (the app was reachable): nothing to do.
+  if (Object.keys(mastra.listTools() ?? {}).length > 0) return true;
+  try {
+    const tools = await withStudioRun(undefined, () => loadRunTools());
+    for (const [key, tool] of Object.entries(tools)) mastra.addTool(tool, key);
+    return Object.keys(tools).length > 0;
+  } catch {
+    // The app is still not reachable: leave the registry as it is; the next request retries.
+    return false;
+  }
+}
+
+/**
+ * The middleware for `GET /api/tools` that keeps the Tools page working after a bad boot.
+ * Runs before Mastra's own route; a no-op unless the registry is empty.
+ *
+ * The instance is handed in by index.ts after `new Mastra(...)` (setStudioRegistryTarget).
+ * Importing index.ts from here would be a cycle: index imports this module, and the middleware
+ * would run while index is still evaluating, so the binding could be undefined.
+ */
+let registryTarget: {
+  listTools: () => Record<string, unknown> | undefined;
+  addTool: (tool: unknown, key?: string) => void;
+} | undefined;
+
+/** Called once by index.ts with the constructed Mastra instance. */
+export function setStudioRegistryTarget(mastra: NonNullable<typeof registryTarget>): void {
+  registryTarget = mastra;
+}
+
+export function withStudioToolsRegistered(env: NodeJS.ProcessEnv = process.env) {
+  return async (c: { req: { path: string } }, next: () => Promise<void>) => {
+    // Only the instance list route. Everything else passes straight through.
+    if (c.req.path === '/api/tools' && registryTarget) {
+      await ensureStudioToolsRegistered(registryTarget, env);
+    }
+    return next();
+  };
+}

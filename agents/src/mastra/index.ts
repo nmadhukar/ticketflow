@@ -18,7 +18,7 @@ import { helpdeskWorkflow } from './workflows/helpdesk-workflow.ts';
 import { duplicateClusterDigest } from './workflows/duplicate-cluster-workflow.ts';
 import { observability } from './observability.ts';
 import { listStudioToolsFor } from './tool-listing.ts';
-import { studioToolRegistry } from './studio-tools.ts';
+import { studioToolRegistry, setStudioRegistryTarget } from './studio-tools.ts';
 import { ticketFlowMcpServers } from './mcp.ts';
 import { triageAgents } from './triage/schema.ts';
 
@@ -70,6 +70,10 @@ export const mastra = new Mastra({
   ...(storage ? { storage } : {}),
   server: createServerConfig(),
 });
+
+// The Tools page refills the registry on demand if the boot-time fetch missed (the app was not
+// reachable yet): the middleware reads the instance through this setter, not an import cycle.
+setStudioRegistryTarget(mastra as never);
 
 // An experiment started from Studio's Experiments page scores with the DATASET's attached scorers,
 // not with the instance registry alone. Without this the runs were recorded with no scores at all.

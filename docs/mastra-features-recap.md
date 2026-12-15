@@ -168,6 +168,12 @@ Two places Mastra lives:
 - **Why:** Same problem raised twice (UI + chat/email) → two threads, two answers.
 - **Benefit:** Customer gets one answer; agents/UI can see a ticket is a duplicate. (Not Mastra-specific, but wired into the MCP tool set the agents use.)
 
+### 8.3 Reopen postmortem (`reopen_postmortem`, `POST /api/postmortem`)
+- **What:** When a ticket comes back, the sidecar loads the SAVED staff run that answered it from Mastra memory and grades that run with the existing judges (`tone`, `grounding`, `hallucination` - the same instructions and prompts, via `askJudge`), plus a deterministic "did it cite a source" rule. Pure rules (`postmortem/rules.ts`) reduce the verdicts to ONE `likelyCause` (`fabricated` / `ungrounded` / `wrong-fix` / `incomplete` / `no-answer`) and ONE `suggestedNextTool`.
+- **Why:** A reopen is the expensive event, and the quality of the answer that failed was never consulted after the fact.
+- **Off unless it can be honest:** `ASSISTANT_STAFF_HISTORY=true` (to have a run to read) AND a judge model (`ASSISTANT_JUDGE_MODEL`, not `none`). Otherwise the route answers 404 and the tool says `{ available: false, unavailable: "no saved run" }`.
+- **Bounded:** `rulesOnly: true` when no judge could be asked, so a rules-only verdict never reads as a judged pass; the response carries no ticket text and no answer text.
+
 ---
 
 ## Quick "how to demo" cheatsheet
@@ -179,4 +185,5 @@ Two places Mastra lives:
 | Structured triage | `POST /api/triage` | set `MASTRA_TRIAGE_MODEL=openai/gpt-4o-mini` |
 | Judges | Studio Scorers | set `ASSISTANT_JUDGE_MODEL` (else `none`) |
 | Staff memory | Studio Memory | `ASSISTANT_STAFF_HISTORY=true` + `MASTRA_DATABASE_URL` |
+| Reopen postmortem | staff chat: ask "why did TKT-… come back?" | `ASSISTANT_STAFF_HISTORY=true` + `ASSISTANT_JUDGE_MODEL` |
 | Run evals | `npm run eval` (agents) | seeded eval users |

@@ -2,7 +2,9 @@ import { registerApiRoute } from '@mastra/core/server';
 import { createAssistantAuth } from './auth.ts';
 import { assistantReadiness } from './readiness.ts';
 import { withStudioToolRun } from './studio-run.ts';
+import { withStudioToolsRegistered } from './studio-tools.ts';
 import { createTriageRoute } from './triage/route.ts';
+import { createPostmortemRoute } from './postmortem/route.ts';
 
 /** A usable port from the environment, or the fallback. Never throws on junk. */
 function readPort(raw: string | undefined, fallback: number): number {
@@ -32,13 +34,21 @@ export function createServerConfig(env: NodeJS.ProcessEnv = process.env) {
     // reflect any Origin with credentials.
     cors: false as const,
     middleware: [
-      // Studio's tool second step: GET /api/agents/:agentId/tools, GET /api/tools and the single
-      // tool's schema are answered by Mastra's own routes but list tools OUTSIDE any agent run, so
-      // TicketFlow's discovery would have no run to act for. This makes one for the duration of
-      // the request (studio-run.ts), before those routes answer. A middleware path ends in '*':
-      // '/api/tools/*' does not match the bare /api/tools itself.
+      // Studio's tool reads: GET /api/agents/:agentId (Agent detail, Tools column), GET /api/tools and
+      // the single tool's schema are answered by Mastra's own routes but list tools OUTSIDE any agent
+      // run, so TicketFlow's discovery would have no run to act for and listTools would throw (the
+      // detail route then answers {} and the Agents table shows "-"). This makes a run for the
+      // duration of the request (studio-run.ts), before those routes answer. A middleware path ends
+      // in '*': '/api/tools/*' does not match the bare /api/tools itself.
+      // The Tools page's list: the instance registry is filled at boot, and a boot that found the
+      // app unreachable left it empty forever. This refills it on the first request instead.
+      { path: '/api/tools', handler: withStudioToolsRegistered(env) },
       { path: '/api/tools/*', handler: withStudioToolRun(env) },
-      { path: '/api/agents/:agentId/tools/*', handler: withStudioToolRun(env) },
+      // The Agents page's own reads: the list (GET /api/agents) and one agent's detail
+      // (GET /api/agents/:agentId, whose `tools` map the Tools column counts). Without these the
+      // detail route's listTools threw and returned {}, so the Tools column read "-" for every row.
+      { path: '/api/agents', handler: withStudioToolRun(env) },
+      { path: '/api/agents/*', handler: withStudioToolRun(env) },
     ],
     apiRoutes: [
       // Readiness, beside Mastra's own /health (liveness). Status and setting names only.
@@ -52,6 +62,9 @@ export function createServerConfig(env: NodeJS.ProcessEnv = process.env) {
       }),
       // Structured triage (triage/route.ts). 404 unless MASTRA_TRIAGE_MODEL names a keyed model.
       createTriageRoute(env),
+      // The reopen postmortem (postmortem/route.ts): grade the saved run that answered a ticket and
+      // name one next action. 404 unless staff history is on AND a judge model is configured.
+      createPostmortemRoute(env),
     ],
   };
 }

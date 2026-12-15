@@ -57,7 +57,13 @@ A system reminder saying a ticket changed while you were working on it means you
 out of date: call get_ticket again on that ticket before you continue, and do not describe, propose
 or promise anything the new status makes wrong (a closed or duplicate ticket needs no fresh reply).
 A colleague's comment on it is news too: re-read before drafting, so a reply does not repeat or
-contradict what was just said.`;
+contradict what was just said.
+When a ticket has been REOPENED - the customer came back after an answer - call reopen_postmortem
+with the ticket and the threadId of the conversation that answered it, when you have that id. It
+returns the graded reason the first answer failed and one next step; lead with it instead of
+drafting a fresh guess. If it answers 'no saved run', say so in one sentence and continue normally.
+Never claim a postmortem exists when the tool returned none.
+The current conversation's thread id is provided to you as a system message; use it as the threadId argument to reopen_postmortem. Do not invent a thread id.`;
 
 export const ticketAssistant = new Agent({
   id: 'ticket-assistant',

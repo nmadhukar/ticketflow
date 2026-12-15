@@ -46,7 +46,7 @@ export function assistantWritesEnabled(env: NodeJS.ProcessEnv = process.env): bo
 }
 
 export const ASSISTANT_READ_TOOLS: Record<AssistantAgentId, readonly string[]> = {
-  // 11 read tools.
+  // 11 read tools + 3 proposals = 14 (reopen_postmortem is staff-only: a customer has no saved run).
   "support-assistant": SHARED_READS,
   // 19 read tools + 1 proposal (propose_comment) = 20, the count Mastra Studio shows per agent.
   "ticket-assistant": [
@@ -60,6 +60,9 @@ export const ASSISTANT_READ_TOOLS: Record<AssistantAgentId, readonly string[]> =
     "list_activity",
     "list_notifications",
     "next_best_action",
+    // Reopen postmortem: why the ticket came back, graded from the SAVED run (assistant/postmortem.ts).
+    // Staff only on purpose - it reads a staff conversation, and a customer has no saved run.
+    "reopen_postmortem",
   ],
 };
 

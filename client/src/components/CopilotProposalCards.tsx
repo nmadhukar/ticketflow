@@ -14,6 +14,7 @@ import { useEffect, useRef, useState } from "react";
 import { ToolCallStatus } from "@copilotkit/react-core/v2";
 import { COPILOT_PROPOSAL_RENDERERS } from "./copilotProposalToolNames";
 import { ProposalCard, parseProposal, type ProposalView } from "./assistant/ProposalCard";
+import { parsePostmortem, PostmortemCard } from "./assistant/PostmortemCard";
 
 /**
  * The app's own card: a proposal the SERVER prepared, not the model.
@@ -80,6 +81,23 @@ export function ProposalRender({ status, result }: ToolRender) {
 }
 
 /**
+ * The reopen postmortem: a read-only card, not a decision. The popup's agent id is "default"
+ * (CopilotPopupLazy.tsx), so the renderer is registered for that agent under both the namespaced
+ * and the bare tool name - the same prefix-stripping uncertainty the proposal renderers handle.
+ * Without it the tool result was only plain text and no card appeared.
+ */
+function PostmortemRender({ status, result }: ToolRender) {
+  if (status !== ToolCallStatus.Complete) return <p className="my-2 text-sm text-muted-foreground">Analysing the reopened ticket…</p>;
+  const postmortem = parsePostmortem(result);
+  if (postmortem) return <PostmortemCard postmortem={postmortem} />;
+  return (
+    <p className="my-2 text-sm text-muted-foreground">
+      No postmortem analysis was available for this ticket. Nothing was changed.
+    </p>
+  );
+}
+
+/**
  * The tool names the copilot's MCP client namespaces; all three render the same decision card.
  *
  * ONE renderer per call, not one per agent: CopilotKit matches a renderer by (agentId, name) and
@@ -87,9 +105,16 @@ export function ProposalRender({ status, result }: ToolRender) {
  * through to the default "tool ran" line, so the customer saw "shall I raise a ticket?" with no
  * card - the exact thing this file exists to prevent.
  */
-export const copilotToolRenderers = COPILOT_PROPOSAL_RENDERERS.map(({ agentId, name }) => ({
-  // The MCP client's namespaced name, and the bare one, for whichever layer strips the prefix.
-  agentId,
-  name,
-  render: ProposalRender as never,
-}));
+export const copilotToolRenderers = [
+  ...COPILOT_PROPOSAL_RENDERERS.map(({ agentId, name }) => ({
+    // The MCP client's namespaced name, and the bare one, for whichever layer strips the prefix.
+    agentId,
+    name,
+    render: ProposalRender as never,
+  })),
+  ...["ticketflow_reopen_postmortem", "reopen_postmortem"].map((name) => ({
+    agentId: "default",
+    name,
+    render: PostmortemRender as never,
+  })),
+];
