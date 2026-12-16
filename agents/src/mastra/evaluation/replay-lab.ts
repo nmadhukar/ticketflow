@@ -81,10 +81,14 @@ export interface ReplayCorpusItem {
  * Reads up to `limit` saved staff threads, newest first, and reduces each to the corpus shape.
  * Only threads with a user turn and an assistant answer are kept: a thread with nothing to grade
  * cannot be compared. Pure of model calls; touches the store only.
+ *
+ * `userId` is OPTIONAL: when it is omitted the newest threads across ALL users are read (and the
+ * owner is taken from each thread's `u:<user>:` prefix / `resourceId`). Threads whose resource is
+ * not a user scope (a dataset experiment, a triage thread) are skipped: they are not staff chats.
  */
 export async function loadReplayCorpus(
   memory: Memory | undefined,
-  userId: string,
+  userId?: string,
   limit = DEFAULT_REPLAY_THREADS,
 ): Promise<ReplayCorpusItem[]> {
   if (!memory) {
@@ -96,9 +100,9 @@ export async function loadReplayCorpus(
   try {
     const listed = await memory.listThreads({
       page: 0,
-      perPage: Math.max(capped * 3, 20),
+      perPage: Math.max(capped * 6, 60),
       orderBy: { field: 'updatedAt', direction: 'DESC' },
-      filter: { resourceId: `user:${userId}` },
+      ...(userId ? { filter: { resourceId: `user:${userId}` } } : {}),
     });
     threads = (listed?.threads ?? []) as Array<{ id: string; resourceId?: string | null }>;
   } catch (error) {
@@ -109,15 +113,27 @@ export async function loadReplayCorpus(
   const corpus: ReplayCorpusItem[] = [];
   for (const thread of threads) {
     if (corpus.length >= capped) break;
+    // Who owns this thread: from the stored id (`u:<user>:<browserId>`) or the resourceId
+    // (`user:<user>`). Only a user's own conversation is a replay corpus item.
+    const owner = userId ?? ownerOfThread(thread);
+    if (!owner) continue;
     // The stored id is `u:<user>:<browserId>`; the postmortem reader wants the browser id.
-    const prefix = `u:${userId}:`;
+    const prefix = `u:${owner}:`;
     const browserId = thread.id.startsWith(prefix) ? thread.id.slice(prefix.length) : thread.id;
-    const run = await loadSavedRun(memory, userId, browserId);
+    const run = await loadSavedRun(memory, owner, browserId);
     if (!run.available) continue;
-    const item = corpusFromRun(browserId, run, thread.id, userId);
+    const item = corpusFromRun(browserId, run, thread.id, owner);
     if (item) corpus.push(item);
   }
   return corpus;
+}
+
+/** The user id a stored thread belongs to, from its `u:<user>:` id or `user:<user>` resource. */
+export function ownerOfThread(thread: { id?: string; resourceId?: string | null }): string | null {
+  const fromId = /^u:([^:]+):/.exec(thread.id ?? '');
+  if (fromId) return fromId[1];
+  const fromResource = /^user:([^:]+)$/.exec(thread.resourceId ?? '');
+  return fromResource ? fromResource[1] : null;
 }
 
 /** Reduces one loaded run to a corpus item, or null when it has nothing to replay. Pure. */

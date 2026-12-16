@@ -27,8 +27,8 @@ import type { ReplayItem } from '../evaluation/replay-diff.ts';
 
 /** What a caller may ask for. Every field optional, so a bare Run works. */
 export const replayInput = z.object({
-  /** Which saved user's conversations to replay. Defaults to the seeded staff eval account. */
-  userId: z.string().trim().min(1).max(120).optional().describe('Whose saved conversations to replay (default: eval-staff)'),
+  /** Which user's saved conversations to replay. Omit to replay the newest threads across ALL users. */
+  userId: z.string().trim().min(1).max(120).optional().describe('Whose saved conversations to replay (default: newest across all users)'),
   /** How many saved threads to replay (1-20). */
   limit: z.number().int().min(1).max(20).optional().describe('How many saved threads to replay (default 5)'),
   /** Appended to the agent's instructions, e.g. a stricter citation rule. */
@@ -39,7 +39,7 @@ export const replayInput = z.object({
   agentId: z.enum(['ticket-assistant', 'support-assistant']).optional(),
 });
 
-/** The seeded staff eval account (scripts/db/seed-eval-users.mjs). */
+/** The seeded staff eval account (scripts/db/seed-eval-users.mjs). Only used when a caller names none. */
 export const DEFAULT_REPLAY_USER = 'eval-staff';
 
 const corpusSchema = z.object({
@@ -114,11 +114,13 @@ export const loadCorpus = createStep({
   inputSchema: replayInput,
   outputSchema: corpusSchema,
   execute: async ({ inputData }) => {
-    const userId = inputData.userId ?? DEFAULT_REPLAY_USER;
+    const userId = inputData.userId ?? undefined;
     const agentId = inputData.agentId ?? 'ticket-assistant';
     const items = await loadReplayCorpus(replayMemory(), userId, inputData.limit ?? 5);
     return {
-      userId,
+      // The scope the corpus actually used: the named user, or 'all' when the newest across users
+      // were read. Reported in the step output so a manager sees which scope a run covered.
+      userId: userId ?? 'all',
       agentId,
       candidate: {
         ...(inputData.instructionAddendum ? { instructionAddendum: inputData.instructionAddendum } : {}),

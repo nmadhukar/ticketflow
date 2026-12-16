@@ -64,3 +64,14 @@ test('regressions are ordered by checks lost, improvements by checks gained', ()
   assert.deepEqual(diff.topRegressions.map((v) => v.threadId), ['two-loss', 'one-loss']);
   assert.deepEqual(diff.topImprovements.map((v) => v.threadId), ['two-gain', 'one-gain']);
 });
+
+import { ownerOfThread } from '../src/mastra/evaluation/replay-lab.ts';
+
+test('ownerOfThread reads the user from the stored u:<user>: thread id or the user:<user> resource', () => {
+  assert.equal(ownerOfThread({ id: 'u:user-123:reopen-abc', resourceId: 'user:user-123' }), 'user-123');
+  assert.equal(ownerOfThread({ id: 'reopen-abc', resourceId: 'user:user-456' }), 'user-456');
+  assert.equal(ownerOfThread({ id: 'u:a-b-c:thread', resourceId: null }), 'a-b-c');
+  // Not a staff conversation: a dataset experiment / triage thread has no user scope.
+  assert.equal(ownerOfThread({ id: 'dataset-1', resourceId: 'dataset:1' }), null);
+  assert.equal(ownerOfThread({ id: '', resourceId: null }), null);
+});
