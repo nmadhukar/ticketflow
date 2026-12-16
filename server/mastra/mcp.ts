@@ -25,7 +25,10 @@ export function createTicketFlowMcpClient(config: MastraAgentConfig): MCPClient 
   const actAs = config.actAsUserId
     ? () => {
         const actor = activeActorId();
-        return actor ? { "X-TicketFlow-Act-As": actor } : {};
+        // X-TicketFlow-Thread-Owner names the run's own user for the read-only reopen postmortem:
+        // a manager/admin is not act-as-able (act-as stays the MCP key owner), but the postmortem
+        // must read THAT person's saved conversation, not the key owner's.
+        return actor ? { "X-TicketFlow-Act-As": actor, "X-TicketFlow-Thread-Owner": actor } : {};
       }
     : () => ({});
 

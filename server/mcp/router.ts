@@ -2,7 +2,7 @@ import { Router, type RequestHandler } from "express";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import type { User } from "@shared/schema";
 import { createMcpServer } from "./server";
-import { ACT_AS_HEADER, resolveActAsUser } from "./actAs";
+import { ACT_AS_HEADER, THREAD_OWNER_HEADER, resolveActAsUser, resolveThreadOwner } from "./actAs";
 import { createMcpRateLimit, rateLimitingEnabled } from "../security/rateLimiting";
 
 export const MCP_PERMISSION = "mcp:tickets";
@@ -35,8 +35,11 @@ const mcpPost: RequestHandler = async (req, res, next) => {
   // Act for a signed-in person when the copilot runtime asks (and only then): the tools, the
   // visibility and the created ticket all follow that person instead of the key's owner.
   const actor = (await resolveActAsUser(req.header(ACT_AS_HEADER))) ?? (req.user as User);
+  // The signed-in person's own id for the read-only reopen postmortem (a manager/admin cannot be
+  // act-as-able but still owns the conversation that answered their ticket).
+  const threadOwnerId = await resolveThreadOwner(req.header(THREAD_OWNER_HEADER));
   // Stateless: a new server and transport per request, no session id.
-  const server = createMcpServer(actor, req.ip);
+  const server = createMcpServer(actor, req.ip, threadOwnerId ?? undefined);
   const transport = new StreamableHTTPServerTransport({
     sessionIdGenerator: undefined,
     enableJsonResponse: true,

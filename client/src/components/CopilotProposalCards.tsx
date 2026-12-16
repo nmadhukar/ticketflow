@@ -12,7 +12,7 @@
  */
 import { useEffect, useRef, useState } from "react";
 import { ToolCallStatus } from "@copilotkit/react-core/v2";
-import { COPILOT_PROPOSAL_RENDERERS } from "./copilotProposalToolNames";
+import { COPILOT_POSTMORTEM_RENDERERS, COPILOT_PROPOSAL_RENDERERS } from "./copilotProposalToolNames";
 import { ProposalCard, parseProposal, type ProposalView } from "./assistant/ProposalCard";
 import { parsePostmortem, PostmortemCard } from "./assistant/PostmortemCard";
 
@@ -112,8 +112,8 @@ export const copilotToolRenderers = [
     name,
     render: ProposalRender as never,
   })),
-  ...["ticketflow_reopen_postmortem", "reopen_postmortem"].map((name) => ({
-    agentId: "default",
+  ...COPILOT_POSTMORTEM_RENDERERS.map(({ agentId, name }) => ({
+    agentId,
     name,
     render: PostmortemRender as never,
   })),

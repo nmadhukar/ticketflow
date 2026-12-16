@@ -58,10 +58,10 @@ export const HISTORY_AGENT_ID: AgentId = 'ticket-assistant';
 const THREAD_ID = '[A-Za-z0-9_:.-]{1,200}';
 
 /**
- * The memory routes a staff user's own History needs, and no others: list, read and delete their
- * threads, and read their messages. Mastra scopes each to the caller (mapUserToResourceId) and
- * refuses another user's thread; creating, renaming or cloning threads stays closed. The app
- * calls these on the user's behalf; the browser never reaches this service.
+ * The memory routes a staff user's own History needs, and no others: list, read, create (for the
+ * app's copilot save), read messages, save messages and delete their threads. Mastra scopes each to
+ * the caller (mapUserToResourceId) and refuses another user's thread; renaming or cloning threads
+ * stays closed. The app calls these on the user's behalf; the browser never reaches this service.
  */
 const HISTORY_ROUTES: Array<[method: string, path: RegExp]> = [
   ['GET', /^\/api\/memory\/threads$/],
@@ -73,6 +73,12 @@ const HISTORY_ROUTES: Array<[method: string, path: RegExp]> = [
   // the History page and the reopen postmortem read. Staff only (isHistoryRoute's agentId), and
   // Mastra's own route scopes the write to the authenticated user's resource.
   ['POST', /^\/api\/memory\/save-messages$/],
+  // The same save creates the thread first: POST /api/memory/threads with threadId = u:<user>:<thread>
+  // (memory.ts). Staff only, and Mastra sets the resource from the token (effectiveResourceId) - a
+  // body naming another resource is refused by Mastra's own route (403). The History page never
+  // creates threads; this one does, for the copilot's own conversation only. Renaming/cloning stay
+  // closed.
+  ['POST', /^\/api\/memory\/threads$/],
 ];
 
 export function isHistoryRoute(method: string, url: URL): boolean {

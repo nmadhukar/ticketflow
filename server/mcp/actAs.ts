@@ -23,6 +23,17 @@ import type { User } from "@shared/schema";
 
 export const ACT_AS_HEADER = "x-ticketflow-act-as";
 
+/**
+ * The signed-in person whose SAVED CONVERSATION is being read (read-only). Sent beside the act-as
+ * header because a manager or admin is deliberately NOT act-as-able: the borrow of the MCP key
+ * stays the key owner for every read and write, yet the reopen postmortem must read the thread
+ * the manager/admin actually had (memory resource `user:<their id>`), not the key owner's.
+ *
+ * Honoured only during a run the copilot recorded for that exact person (same trust rule as
+ * act-as), and used ONLY for the postmortem thread lookup - never for the acting user.
+ */
+export const THREAD_OWNER_HEADER = "x-ticketflow-thread-owner";
+
 /** Roles a copilot session may act for. Admin and manager are deliberately excluded. */
 const ACTABLE_ROLES = new Set(["customer", "agent"]);
 
@@ -87,4 +98,17 @@ export async function resolveActAsUser(headerValue: string | undefined): Promise
   if (!ACTABLE_ROLES.has(user.role)) return null;
 
   return user;
+}
+
+/**
+ * The thread owner for a read-only postmortem: any signed-in person (customer, agent, manager or
+ * admin) whose own run is open right now. Never used as the acting user for permissions or writes.
+ */
+export async function resolveThreadOwner(headerValue: string | undefined): Promise<string | null> {
+  const claimedId = headerValue?.trim();
+  if (!claimedId) return null;
+  if (!current || current.userId !== claimedId) return null;
+  const { storage } = await import("../storage");
+  const user = await storage.getUser(claimedId);
+  return user ? user.id : null;
 }

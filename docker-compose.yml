@@ -186,6 +186,7 @@ services:
       MASTRA_AGENT_ENABLED: ${MASTRA_AGENT_ENABLED:-true}
       TICKETFLOW_MCP_KEY: ${TICKETFLOW_MCP_KEY:-}
       MASTRA_MODEL_ID: ${MASTRA_MODEL_ID:-gpt-4o-mini}
+      MASTRA_DATABASE_URL: postgres://ticketflow_mastra:EvalMastraRole2026xKq7Wm3Zp9Tb4Nv@postgres:5432/ticketflow
       # The copilot's agent is built in THIS process and reads the same model settings as the
       # sidecar. Without them it fell back to the old openrouter/gpt-5-mini default, and every run
       # failed with "API key expired" while the OpenAI key was fine.

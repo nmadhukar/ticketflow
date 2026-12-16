@@ -125,6 +125,9 @@ export function getTriageAgent(env: NodeJS.ProcessEnv = process.env): Agent | un
   const model = triageModelId(env);
   if (!model) return undefined;
   if (!triageAgent) {
+    // Memory is initialized synchronously from storage.ts: triageMemory is a Memory object
+    // (or undefined if no PostgresStore was configured). Pass it directly to the Agent.
+    const memory = triageMemory ?? undefined;
     triageAgent = new Agent({
       id: 'triage-agent',
       name: 'TicketFlow Triage (structured)',
@@ -142,7 +145,7 @@ export function getTriageAgent(env: NodeJS.ProcessEnv = process.env): Agent | un
       // model read tickets the caller has no right to, invent an owner, or write where the intent
       // is to classify and write nothing. The structured output IS this agent's tool.
       // Memory is optional: the same object is undefined when no store is configured.
-      ...(triageMemory ? { memory: triageMemory } : {}),
+      ...(memory ? { memory } : {}),
     });
   }
   return triageAgent;

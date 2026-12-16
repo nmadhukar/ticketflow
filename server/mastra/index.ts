@@ -12,6 +12,8 @@ import { readMastraAgentConfig, CUSTOMER_TOOL_ALLOWLIST, type MastraAgentConfig 
 import { createTicketFlowMcpClient } from "./mcp";
 import { createTicketAgent, type CopilotActor } from "./agents/ticket-agent";
 import { OpenRouterGateway, OPENROUTER_GATEWAY_ID, agentModel } from "./gateway";
+import { PostgresStore } from "@mastra/pg";
+import { usableStorageUrl } from "./storage";
 
 export interface TicketFlowAgentService {
   mastra: Mastra;
@@ -84,13 +86,23 @@ export async function createTicketFlowAgentService(
   // which answers 401 (surfaced as "API key expired") even though the key itself was fine.
   const ticketAgent = createTicketAgent(tools, agentModel(env, scoped.modelId), actor?.role, actor) as Agent;
 
-  const mastra = new Mastra({
+  // Configure Postgres storage when MASTRA_DATABASE_URL is available
+  const storageUrl = usableStorageUrl();
+  let store: PostgresStore | undefined;
+  if (storageUrl) {
+    store = new PostgresStore({ id: 'ticketflow', connectionString: storageUrl, schemaName: 'mastra' });
+  }
+
+  // Build Mastra instance with storage if available, otherwise in-memory fallback
+  const mastraConfig: ConstructorParameters<typeof Mastra>[0] = {
     agents: { ticketAgent },
     // Without this the hosted Llama reaches OpenRouter with no Authorization header (401).
     // See server/mastra/gateway.ts for why the built-in registry entry is not enough.
     gateways: { [OPENROUTER_GATEWAY_ID]: new OpenRouterGateway(env) },
     logger: new PinoLogger({ name: "ticketflow-mastra", level: "info" }),
-  });
+    ...(store ? { storage: store } : {}),
+  };
+  const mastra = new Mastra(mastraConfig);
 
   return {
     mastra,

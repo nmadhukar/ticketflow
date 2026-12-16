@@ -1,5 +1,5 @@
 import { ASSISTANT_AGENT_IDS } from "@shared/assistant";
-import { COPILOT_PROPOSAL_RENDERERS } from "../copilotProposalToolNames";
+import { COPILOT_POSTMORTEM_RENDERERS, COPILOT_PROPOSAL_RENDERERS } from "../copilotProposalToolNames";
 
 /**
  * The copilot's proposal cards are matched by (agentId, tool name). CopilotKit only lets its own
@@ -24,5 +24,11 @@ describe("copilot proposal renderers", () => {
         expect(registered.has(`${agentId}|${name}`)).toBe(true);
       }
     }
+  });
+
+  it("draws the reopen postmortem under the popup's agent id, namespaced and bare", () => {
+    const registered = new Set(COPILOT_POSTMORTEM_RENDERERS.map((r) => `${r.agentId}|${r.name}`));
+    expect(registered.has("default|ticketflow_reopen_postmortem")).toBe(true);
+    expect(registered.has("default|reopen_postmortem")).toBe(true);
   });
 });

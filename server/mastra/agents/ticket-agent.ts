@@ -233,6 +233,9 @@ export function createTicketAgent(
       role: "system",
       content: `Current conversation thread id: ${threadId}. When a ticket has been reopened and you are asked why it came back, call reopen_postmortem with the ticket and this thread id.`,
     };
+    // Mastra accepts an input that is a bare array of messages OR `{ messages: [...] }`; keep
+    // whichever shape the caller used (spreading an array into an object corrupted it).
+    if (Array.isArray(input)) return [...input, note];
     const messages = (input as { messages?: unknown }).messages;
     if (Array.isArray(messages)) return { ...(input as object), messages: [...messages, note] };
     return { ...(input as object), messages: [note] };

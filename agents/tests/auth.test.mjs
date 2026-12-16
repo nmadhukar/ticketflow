@@ -76,9 +76,18 @@ test('history routes are open to the staff agent only, for its own agentId', asy
   assert.equal(auth.authorizeUser(customer, list), false);
   assert.equal(auth.authorizeUser(staff, request('/api/memory/threads?agentId=support-assistant', { method: 'GET' })), false);
   assert.equal(auth.authorizeUser(staff, request('/api/memory/threads/t-1?agentId=ticket-assistant', { method: 'DELETE' })), true);
-  // Creating or renaming a thread stays closed.
-  assert.equal(auth.authorizeUser(staff, request('/api/memory/threads?agentId=ticket-assistant')), false);
+  // The app's copilot save creates its own thread (POST /api/memory/threads) and saves its messages,
+  // staff only and for the staff agent only.
+  assert.equal(auth.authorizeUser(staff, request('/api/memory/threads?agentId=ticket-assistant')), true);
+  assert.equal(auth.authorizeUser(customer, request('/api/memory/threads?agentId=ticket-assistant')), false);
+  assert.equal(auth.authorizeUser(staff, request('/api/memory/threads?agentId=support-assistant')), false);
+  assert.equal(auth.authorizeUser(staff, request('/api/memory/save-messages?agentId=ticket-assistant')), true);
+  assert.equal(auth.authorizeUser(customer, request('/api/memory/save-messages?agentId=ticket-assistant')), false);
+  assert.equal(auth.authorizeUser(staff, request('/api/memory/save-messages?agentId=support-assistant')), false);
+  // Renaming a thread stays closed.
   assert.equal(isHistoryRoute('PATCH', new URL('http://x/api/memory/threads/t-1?agentId=ticket-assistant')), false);
+  assert.equal(isHistoryRoute('POST', new URL('http://x/api/memory/threads/t-1?agentId=ticket-assistant')), false);
+  assert.equal(isHistoryRoute('POST', new URL('http://x/api/memory/threads?agentId=ticket-assistant')), true);
   // The app sends the prefixed thread id encoded; it is matched decoded, as Mastra routes on it.
   assert.equal(isHistoryRoute('GET', new URL('http://x/api/memory/threads/u%3Astaff-1%3At1/messages?agentId=ticket-assistant')), true);
   // An encoded slash must not open a deeper route, and a broken escape is refused.

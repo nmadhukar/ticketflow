@@ -55,6 +55,9 @@ export async function reopenPostmortem(
   user: User,
   ticketId: number,
   threadId: string,
+  /** The signed-in person who owns the saved conversation, when different from the acting user
+   *  (a manager/admin is not act-as-able; their own thread is still theirs). Defaults to `user`. */
+  threadOwnerId?: string,
 ): Promise<PostmortemResult> {
   const env = deps.env ?? process.env;
   // The same two switches the History page uses: without them there is no saved run to read.
@@ -70,7 +73,8 @@ export async function reopenPostmortem(
   const ticket = await loadTicket(user, ticketId);
 
   const runs = await deps.runs();
-  const run = runs.start(user.id, STAFF_AGENT);
+  // The sidecar scopes memory to the run token's user, so the token must name the thread's OWNER.
+  const run = runs.start(threadOwnerId ?? user.id, STAFF_AGENT);
   try {
     // Custom Mastra apiRoutes mount at the bare path (registerCustomApiRoutes: this.app[method](route.path)),
     // NOT under the /api prefix that built-in routes use. POST /api/postmortem is a plain 404.

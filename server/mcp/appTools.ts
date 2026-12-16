@@ -73,7 +73,6 @@ const reopenPostmortemInput = z.object({
     .trim()
     .min(1)
     .max(120)
-    .regex(/^[A-Za-z0-9_-]+$/)
     .describe('The saved conversation that answered this ticket: the thread id from the chat or the History page'),
 });
 
@@ -96,7 +95,7 @@ const markReadInput = z
     message: "Pass ids (a non-empty array of notification ids) or all: true, not both",
   });
 
-export function registerAppTools(server: McpServer, user: User): void {
+export function registerAppTools(server: McpServer, user: User, threadOwnerId?: string): void {
   const viewer = { id: user.id, role: user.role };
 
   server.registerTool(
@@ -345,6 +344,10 @@ export function registerAppTools(server: McpServer, user: User): void {
             user,
             ticketId,
             args.threadId,
+            // The saved conversation belongs to the signed-in person, who is not act-as-able when
+            // they are a manager or admin: the thread is scoped to them, the ticket access still
+            // uses `user` (the acting user) above.
+            threadOwnerId,
           ),
         );
       })

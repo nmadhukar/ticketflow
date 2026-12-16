@@ -96,9 +96,16 @@ export async function loadSavedRun(
 ): Promise<SavedRun> {
   if (!memory) return { available: false, unavailable: NO_SAVED_RUN };
   try {
-    const thread = await memory.getThreadById({ threadId: mastraThreadId(userId, threadId), resourceId: memoryResourceId(userId) });
+    // The model is given the browser's thread id (e.g. "reopen-abc") but a client that already
+    // holds the prefixed form ("u:<user>:reopen-abc") passes it through. Prefixing again in that
+    // case looked up "u:<user>:u:<user>:reopen-abc" and reported "no saved run" for a thread that
+    // was saved. Normalize to ONE prefix, never two.
+    const prefix = `u:${userId}:`;
+    const fullThreadId = threadId.startsWith(prefix) ? threadId : mastraThreadId(userId, threadId);
+    // Pull the stored messages with ONE thread id and derive everything from that list.
+    const thread = await memory.getThreadById({ threadId: fullThreadId, resourceId: memoryResourceId(userId) });
     if (!thread) return { available: false, unavailable: NO_SAVED_RUN };
-    const { messages } = await memory.recall({ threadId: mastraThreadId(userId, threadId), perPage: 200 });
+    const { messages } = await memory.recall({ threadId: fullThreadId, perPage: 200 });
     const list = (messages ?? []) as unknown as StoredMessage[];
     const answer = clipAnswer(readAnswerText(list));
     const toolNames = toolCallsOf(list).map((call) => call.name);

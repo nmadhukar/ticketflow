@@ -49,6 +49,15 @@ export function createServerConfig(env: NodeJS.ProcessEnv = process.env) {
       // detail route's listTools threw and returned {}, so the Tools column read "-" for every row.
       { path: '/api/agents', handler: withStudioToolRun(env) },
       { path: '/api/agents/*', handler: withStudioToolRun(env) },
+      // The Agents page ALSO reads each row's detail: GET /api/agents/:agentId (no trailing segment).
+      // Mastra's path matcher treats '/api/agents/*' as one-or-more segments, so the detail route was
+      // never reached by the middleware above: its listTools threw "No assistant run on this
+      // request", answered tools: {}, and the Agents table showed no tool count (the "Tools" column
+      // was blank). One exact path per registered agent closes that gap permanently.
+      ...['support-assistant', 'ticket-assistant', 'triage-agent'].map((agentId) => ({
+        path: `/api/agents/${agentId}`,
+        handler: withStudioToolRun(env),
+      })),
     ],
     apiRoutes: [
       // Readiness, beside Mastra's own /health (liveness). Status and setting names only.

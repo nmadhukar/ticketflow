@@ -7,7 +7,7 @@ WORKDIR /app
 #    steps (npm run db:migrate-sql, npm run db:push) when the container starts.
 #    NODE_ENV=production is set only after this, or npm would leave them out.
 COPY package.json package-lock.json ./
-RUN npm ci --include=dev --no-audit --no-fund
+RUN npm install --include=dev --no-audit --no-fund
 
 # 2) Copy source and build (produces ./dist)
 COPY . .

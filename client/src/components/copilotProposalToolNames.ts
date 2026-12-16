@@ -2,6 +2,11 @@
  * Which proposal tool calls the copilot chat draws as a decision card (CopilotProposalCards.tsx
  * renders them; CopilotPopupLazy.tsx registers them with CopilotKit).
  *
+ * The reopen postmortem is listed the same way: it is a tool call whose result the copilot draws
+ * as a read-only card (PostmortemCard). It is registered under the copilot's own agent id
+ * ("default", CopilotPopupLazy.tsx), the one its chat runs under, under both the namespaced and
+ * the bare name - the same prefix uncertainty the proposal renderers handle.
+ *
  * Kept here, apart from the CopilotKit import, for two reasons:
  * - It is the part a test can pin: CopilotKit matches a renderer by (agentId, tool name) and only
  *   its own built-in card ignores the agent. A renderer registered under the wrong agent, or with
@@ -19,3 +24,9 @@ export const COPILOT_PROPOSAL_RENDERERS: ReadonlyArray<{ agentId: string; name: 
     ...PROPOSAL_TOOLS.map((name) => ({ agentId, name: `ticketflow_${name}` })),
     ...PROPOSAL_TOOLS.map((name) => ({ agentId, name })),
   ]) as ReadonlyArray<{ agentId: string; name: string }>;
+
+/** The reopen postmortem tool (server/mcp/appTools.ts), namespaced and bare, for the popup agent. */
+export const COPILOT_POSTMORTEM_RENDERERS: ReadonlyArray<{ agentId: string; name: string }> = [
+  "ticketflow_reopen_postmortem",
+  "reopen_postmortem",
+].map((name) => ({ agentId: "default", name }));

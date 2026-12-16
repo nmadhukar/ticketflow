@@ -21,10 +21,10 @@ export const MCP_INSTRUCTIONS = [
  * A fresh MCP server for ONE request, acting as `user` (the owner of the API
  * key that authenticated it), reached from `ip`. Nothing is shared between requests.
  */
-export function createMcpServer(user: User, ip?: string): McpServer {
+export function createMcpServer(user: User, ip?: string, threadOwnerId?: string): McpServer {
   const server = new McpServer({ name: "ticketflow", version: "1.0.0" }, { instructions: MCP_INSTRUCTIONS });
   registerTicketTools(server, user, ip);
-  registerAppTools(server, user);
+  registerAppTools(server, user, threadOwnerId);
   registerDocumentTools(server, user);
   registerCitationTools(server, user);
   return server;

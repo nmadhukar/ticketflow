@@ -24,6 +24,18 @@ import { STAFF_AGENT, mastraThreadId } from "../assistant/history";
  * WHO. The authenticated user of this request: one run opened as them (so the sidecar's auth
  * scopes the write to their resource), matching exactly how server/assistant/history.ts reads the
  * same store.
+ *
+ * WHY HTTP, NOT A MEMORY IMPORT. The Mastra store lives in the sidecar's process (staff memory,
+ * `mastra` schema, its own DB role). The app only reaches it over the sidecar's memory routes with
+ * the run's agent token - the same way history.ts reads it. Sidecar API is the contract.
+ *
+ * THE THREAD BODY NAMES `threadId`, NOT `id`. Mastra's POST /memory/threads schema is
+ * `{ resourceId, title?, metadata?, threadId? }`; an `id` field is stripped, and the sidecar then
+ * minted a random thread id, so the saved messages had no thread to belong to and the postmortem
+ * found nothing. `threadId` makes the create address the same u:<user>:<thread> the messages use.
+ *
+ * IDEMPOTENT. A re-sent turn (a page reload, a retry) finds the thread already there: the create
+ * call answers 400/409 for an existing id, which is success for us, and the message save proceeds.
  */
 export interface TurnMessage {
   role: "user" | "assistant";
@@ -84,16 +96,17 @@ export async function saveCopilotTurn(
   try {
     const runs = await deps.runs();
     run = runs.start(user.id, STAFF_AGENT);
-    // 1. Make sure the thread row exists (Mastra save-messages does not create it). Idempotent:
-    //    re-sending the same id returns the existing row. A refusal here still attempts the save
-    //    below - messages on an unknown thread are a sidecar concern to reject, not ours to hide.
+    // 1. Make sure the thread row exists (Mastra save-messages does not create it). The route's
+    //    body field is `threadId` (see the header). An existing row is not an error: the create
+    //    answers 400/409 and the save below still runs on that row. Any other refusal is logged and
+    //    the save is still attempted - the sidecar is the authority on what it will accept.
     try {
       const threadUrl = new URL("/api/memory/threads", deps.agentUrl);
       threadUrl.searchParams.set("agentId", STAFF_AGENT);
       const threadRes = await doFetch(threadUrl, {
         method: "POST",
         headers: sidecarHeaders(run.agentToken, run.mcpToken),
-        body: JSON.stringify({ id: stableThreadId, resourceId }),
+        body: JSON.stringify({ threadId: stableThreadId, resourceId }),
         signal: AbortSignal.timeout(5000),
       });
       if (!threadRes.ok) {
@@ -136,6 +149,7 @@ export async function saveCopilotTurn(
     await res.json().catch(() => undefined);
     return true;
   } catch (error) {
+    // Only the error's type: a message could carry ticket text.
     console.warn(`Ask AI memory save failed [${error instanceof Error ? error.name : "error"}]`);
     return false;
   } finally {

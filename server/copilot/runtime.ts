@@ -96,8 +96,11 @@ function buildOnce(
     );
     if (!service) throw new Error("mastra agent service is unavailable");
 
-    // One agent, registered as "default" so the client needs no agentId.
-    const discovered = getLocalAgents({ mastra: service.mastra, resourceId: config.resourceId });
+    // One agent, registered as "default" so the client needs no agentId. The AG-UI worker names
+    // the memory resource for every run: it must be THIS user's resource (user:<id>), the same one
+    // the sidecar's auth scopes the staff memory to and the postmortem reads by. A shared label
+    // (config.resourceId, "ticketflow-copilot") would file every user's runs under one resource.
+    const discovered = getLocalAgents({ mastra: service.mastra, resourceId: `user:${actor.id}` });
     const agent = Object.values(discovered)[0];
     if (!agent) throw new Error("mastra agent was not found");
 
@@ -234,15 +237,28 @@ export function attachTurnCapture(
   // No thread id means there is no thread to file this under: nothing to capture.
   if (!threadId) return;
   const turn: CapturedTurn = { threadId, userText: newestUserTextFromBody(req.body), assistantText: "" };
+  // Lines can be split across chunks: keep the unterminated tail until the next write.
+  let pending = "";
   const originalWrite = res.write;
   const originalEnd = res.end;
   if (typeof originalWrite === "function") {
     (res as { write: unknown }).write = function (this: unknown, ...args: unknown[]): boolean {
       try {
         const chunk = args[0];
-        const text = typeof chunk === "string" ? chunk : Buffer.isBuffer(chunk) ? chunk.toString("utf8") : "";
+        // Chunks from the fetch bridge are Uint8Array (not Buffer, not string): decoding only
+        // Buffer/string dropped every SSE line, so the assistant reply was never captured and
+        // only the user message reached the saved thread ("no saved conversation to analyse").
+        const text =
+          typeof chunk === "string"
+            ? chunk
+            : chunk instanceof Uint8Array
+              ? Buffer.from(chunk).toString("utf8")
+              : "";
         if (text) {
-          for (const line of text.split("\n")) {
+          pending += text;
+          const lines = pending.split("\n");
+          pending = lines.pop() ?? "";
+          for (const line of lines) {
             const delta = assistantTextFromSseLine(line);
             if (delta) turn.assistantText += delta;
           }
@@ -256,6 +272,12 @@ export function attachTurnCapture(
   if (typeof originalEnd === "function") {
     (res as { end: unknown }).end = function (this: unknown, ...args: unknown[]): unknown {
       try {
+        // Flush a final line that arrived without a trailing newline.
+        if (pending) {
+          const delta = assistantTextFromSseLine(pending);
+          if (delta) turn.assistantText += delta;
+          pending = "";
+        }
         const memoryDeps = deps === undefined ? copilotMemoryDeps() : deps;
         const captured = turn.assistantText.trim();
         if (memoryDeps && (turn.userText || captured)) {
