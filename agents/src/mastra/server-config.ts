@@ -58,6 +58,13 @@ export function createServerConfig(env: NodeJS.ProcessEnv = process.env) {
         path: `/api/agents/${agentId}`,
         handler: withStudioToolRun(env),
       })),
+      // Studio's MCP Servers page: the server list (GET /api/mcp/v0/servers) and one server's tools
+      // (GET /api/mcp/:serverId/tools, GET /api/mcp/:serverId/tools/:toolId, resources) read the
+      // remote tool catalogue OUTSIDE any agent run. Without a run the proxy's MCP discovery refused
+      // ("No assistant run on this request") and the page listed the server with no tools. The
+      // middleware opens the run for the request exactly as the Agents routes do.
+      { path: '/api/mcp', handler: withStudioToolRun(env) },
+      { path: '/api/mcp/*', handler: withStudioToolRun(env) },
     ],
     apiRoutes: [
       // Readiness, beside Mastra's own /health (liveness). Status and setting names only.

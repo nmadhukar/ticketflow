@@ -41,3 +41,22 @@ test('covers every agent at once', async () => {
   assert.deepEqual(await agents.a.listTools(), { a: 1 });
   assert.deepEqual(await agents.b.listTools(), { b: 2 });
 });
+
+/**
+ * Studio's listing routes (GET /api/agents, /api/agents/:agentId) call the agent's raw `tools`
+ * source with no request context - not `listTools`. That call must still name the agent, so
+ * loadRunTools knows which Studio account to discover tools as; without it every listing threw
+ * "No assistant run on this request" and the Agents table showed "-".
+ */
+test('names the agent for a direct call to a wrapped agent tool source', async () => {
+  const { listingAgentId } = await import('../src/mastra/mcp.ts');
+  let seenInside;
+  const agent = listStudioTools(Object.assign(fakeAgent(async () => {
+    seenInside = listingAgentId();
+    return {};
+  }), { id: 'support-assistant' }));
+  await agent.tools();
+  assert.equal(seenInside, 'support-assistant');
+  // Outside the call the context is gone again (no leak between agents / requests).
+  assert.equal(listingAgentId(), undefined);
+});

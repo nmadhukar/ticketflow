@@ -151,10 +151,13 @@ import { notifyCommentAdded } from "../services/tickets/notifier";
 import { createMcpRouter } from "../mcp/router";
 import { registerAssistantRoutes } from "../assistant/bridge";
 import { registerCopilotKit } from "../copilot/mount";
+import { runTicketCreatedHooks, setTicketCreatedBroadcaster } from "../services/tickets/create";
 import {
-  runTicketCreatedHooks,
-  setTicketCreatedBroadcaster,
-} from "../services/tickets/create";
+  DUPLICATE_MIN_SIMILARITY,
+  DUPLICATE_LIVE_STATUSES,
+  duplicateSimilarity,
+  duplicateWords,
+} from "../services/tickets/duplicateMatch";
 import { registerEmailRoutes } from "./email";
 import { parseIdParam } from "../http/params";
 import { sanitizeRichHtml } from "../security/sanitizeHtml";
@@ -625,6 +628,72 @@ export async function registerRoutes(app: Express): Promise<Server> {
       return res.json(meta);
     } catch (error) {
       return next(error);
+    }
+  });
+  // Check for duplicate tickets in real-time (before submission)
+  // Accepts { title, description } and returns matches from the user's open tickets
+  // Similarity threshold: 0.5 (same as DUPLICATE_MIN_SIMILARITY)
+  app.post("/api/tickets/check-duplicates", isAuthenticated, async (req: any, res, next) => {
+    try {
+      const user = await storage.getUser(getUserId(req));
+      if (!user) return res.status(401).json({ error: "unauthorized", message: "Unauthorized" });
+
+      const { title, description } = req.body ?? {};
+      if (!title || typeof title !== "string" || title.trim().length === 0) {
+        return res.status(400).json({ error: "validation_failed", message: "Title is required" });
+      }
+
+      // Same rules as the create-time detector: live tickets the user can see, compared with
+      // duplicateMatch.ts (normalised words + overlap, no model call).
+      const rows = await db
+        .select({
+          id: tasks.id,
+          ticketNumber: tasks.ticketNumber,
+          title: tasks.title,
+          description: tasks.description,
+          status: tasks.status,
+          createdAt: tasks.createdAt,
+        })
+        .from(tasks)
+        .where(
+          and(
+            ticketVisibilityWhere(user),
+            inArray(tasks.status, [...DUPLICATE_LIVE_STATUSES])
+          )
+        );
+
+      const newWords = duplicateWords(title, description ?? "");
+      const matches: Array<{
+        id: number;
+        ticketNumber: string;
+        title: string;
+        status: string;
+        similarity: number;
+        createdAt?: Date | string | null;
+      }> = [];
+
+      for (const ticket of rows) {
+        const score = duplicateSimilarity(newWords, duplicateWords(ticket.title, ticket.description ?? ""));
+        if (score < DUPLICATE_MIN_SIMILARITY) continue;
+        matches.push({
+          id: ticket.id,
+          ticketNumber: ticket.ticketNumber,
+          title: ticket.title,
+          status: ticket.status,
+          similarity: Math.round(score * 100) / 100,
+          createdAt: ticket.createdAt,
+        });
+      }
+
+      // Best match first; the older ticket (the tracker) wins a tie.
+      matches.sort((a, b) => {
+        if (b.similarity !== a.similarity) return b.similarity - a.similarity;
+        return String(a.createdAt).localeCompare(String(b.createdAt));
+      });
+
+      return res.json({ matches });
+    } catch (error) {
+      next(error);
     }
   });
 

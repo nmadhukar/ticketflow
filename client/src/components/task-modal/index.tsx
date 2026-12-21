@@ -19,12 +19,13 @@
  * - In-ticket editing capabilities for status, assignment, and due dates
  */
 
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { useMutation, useQueryClient, useQuery } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/useAuth";
 import { apiRequest } from "@/lib/queryClient";
+import { cn } from "@/lib/utils";
 import { isUnauthorizedError } from "@/lib/authUtils";
 import {
   Dialog,
@@ -244,6 +245,13 @@ export default function TaskModal({ isOpen, onClose, task }: TaskModalProps) {
     teamId: "",
   });
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
+  const [duplicateCheck, setDuplicateCheck] = useState<{
+    matches: Array<{ id: number; ticketNumber: string; title: string; similarity: number }>;
+    isLoading: boolean;
+  } | null>(null);
+  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Monotonic id: a slow answer for an older title must not overwrite a newer check.
+  const duplicateRequestRef = useRef(0);
   const [initializedFor, setInitializedFor] = useState<string | null>(null);
   const formKey = task?.id ? `ticket-${task.id}` : "create";
 
@@ -345,6 +353,8 @@ export default function TaskModal({ isOpen, onClose, task }: TaskModalProps) {
         departmentId: "",
         teamId: "",
       });
+      // Clear duplicate check state when modal closes
+      setDuplicateCheck(null);
     } else if (dataReady && initializedFor !== formKey) {
       // Only process when modal is open and we have task data
       const current = (taskDetails || task) as TaskMinimal | undefined;
@@ -403,6 +413,48 @@ export default function TaskModal({ isOpen, onClose, task }: TaskModalProps) {
       setInitializedFor(formKey);
     }
   }, [taskDetails, task, isOpen, dataReady, initializedFor, formKey, teams, isCustomer]);
+
+  // Debounced duplicate check on title/description changes, while creating a new ticket.
+  useEffect(() => {
+    // Clear previous timeout
+    if (debounceRef.current !== null) {
+      clearTimeout(debounceRef.current);
+    }
+    // Editing an existing ticket never warns about itself: the ticket already exists.
+    if (!isOpen || task?.id) {
+      setDuplicateCheck(null);
+      return;
+    }
+    // Set new timeout to check for duplicates after 400ms
+    debounceRef.current = setTimeout(async () => {
+      const title = formData.title.trim();
+      if (title.length < 3) {
+        setDuplicateCheck(null);
+        return;
+      }
+      const requestId = ++duplicateRequestRef.current;
+      setDuplicateCheck((prev) => ({ matches: prev?.matches ?? [], isLoading: true }));
+      try {
+        const res = await apiRequest("POST", "/api/tickets/check-duplicates", {
+          title,
+          description: formData.description?.trim(),
+        });
+        const body = await res.json();
+        if (requestId !== duplicateRequestRef.current) return;
+        setDuplicateCheck({ matches: body?.matches || [], isLoading: false });
+      } catch {
+        if (requestId !== duplicateRequestRef.current) return;
+        setDuplicateCheck({ matches: [], isLoading: false });
+      }
+    }, 400);
+
+    // Cleanup on unmount or form reset
+    return () => {
+      if (debounceRef.current !== null) {
+        clearTimeout(debounceRef.current);
+      }
+    };
+  }, [formData.title, formData.description, isOpen, task?.id]);
 
   const createTaskMutation = useMutation({
     mutationFn: async (taskData: any) => {
@@ -1001,6 +1053,56 @@ export default function TaskModal({ isOpen, onClose, task }: TaskModalProps) {
                 ) : null}
                 <TabsContent value="details" className="mt-0 h-full">
                   <form onSubmit={handleSubmit} className="p-4 sm:p-6">
+                    {/* Duplicate detection warning banner */}
+                    {duplicateCheck?.isLoading ? (
+                      <p role="status" className="text-sm text-muted-foreground mt-2">
+                        {t("tickets:modal.checkingForDuplicates", { defaultValue: "Checking for similar tickets…" })}
+                      </p>
+                    ) : duplicateCheck && duplicateCheck.matches.length > 0 ? (
+                      <div
+                        role="alert"
+                        className="rounded-lg border border-amber-300 bg-amber-50 p-3 mb-4 flex items-start dark:border-amber-700 dark:bg-amber-950/40"
+                      >
+                        <AlertTriangle className="h-4 w-4 flex-shrink-0 text-amber-600 dark:text-amber-400 mt-1" />
+                        <div className="flex-1 pl-3">
+                          <p className="font-medium text-amber-800 dark:text-amber-200">
+                            {t("tickets:modal.duplicateWarning", { defaultValue: "This looks similar to an existing open ticket" })}
+                          </p>
+                          {duplicateCheck.matches.map((m) => (
+                            <div key={m.ticketNumber} className="mt-1 text-sm">
+                              <a
+                                href={`/tickets?ticket=${m.id}`}
+                                className={cn("text-primary hover:underline")}
+                                onClick={(e) => e.stopPropagation()}
+                              >
+                                {m.ticketNumber} — {m.title}
+                              </a>
+                              <span className="ml-2 text-muted-foreground">
+                                ({Math.round(m.similarity * 100)}% similar)
+                              </span>
+                            </div>
+                          ))}
+                          <div className="mt-3 flex flex-wrap gap-2">
+                            <Button
+                              type="button"
+                              variant="secondary"
+                              size="sm"
+                              onClick={() => setDuplicateCheck(null)}
+                            >
+                              {t("tickets:modal.keepGoing", { defaultValue: "Still a new issue" })}
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="link"
+                              size="sm"
+                              onClick={() => setDuplicateCheck(null)}
+                            >
+                              {t("tickets:modal.dismiss", { defaultValue: "Dismiss" })}
+                            </Button>
+                          </div>
+                        </div>
+                      </div>
+                    ) : null}
                     <fieldset disabled={!formReady} className="min-w-0 space-y-6">
                     {/* Essential Information */}
                     <Card className="border-l-4 border-l-primary">

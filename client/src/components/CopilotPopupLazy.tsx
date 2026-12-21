@@ -13,6 +13,7 @@ import { CopilotChat, CopilotKit } from "@copilotkit/react-core/v2";
 import copilotStyles from "@copilotkit/react-core/v2/styles.css?raw";
 import { CopilotLaunchButton } from "./CopilotLaunchButton";
 import { copilotToolRenderers, PendingProposalCards } from "./CopilotProposalCards";
+import { LiveThinkingPaneMount } from "./assistant/LiveThinkingPane";
 
 const STYLE_ELEMENT_ID = "copilotkit-styles";
 
@@ -215,6 +216,8 @@ export function CopilotPopupLazy({ runtimeUrl, role }: { runtimeUrl: string; rol
           */}
           <div className="flex min-h-0 flex-1 flex-col">
             <CopilotChat agentId="default" labels={{ welcomeMessageText }} className="h-full min-h-0" />
+            {/* The live "Thinking" trace: what the agent is doing, as the reply streams. */}
+            <LiveThinkingPaneMount />
             {/* A card the server prepared when the model did not propose one. */}
             <PendingProposalCards />
           </div>

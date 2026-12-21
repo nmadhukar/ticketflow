@@ -197,4 +197,44 @@ describe("TaskModal", () => {
     );
     expect(mockToast).not.toHaveBeenCalledWith(expect.objectContaining({ variant: "destructive" }));
   });
+
+  it("shows a duplicate warning with the matching ticket link while still allowing submit", async () => {
+    mockApiRequest.mockImplementation(async (method: string, url: string) => {
+      if (method === "GET" && url === "/api/tickets/meta") return json(META);
+      if (method === "POST" && url === "/api/tickets/check-duplicates") {
+        return json({
+          matches: [{ id: 42, ticketNumber: "TKT-42", title: "Billing export times out", status: "open", similarity: 0.8 }],
+        });
+      }
+      if (method === "POST" && url === "/api/tasks") return json({ id: 1, ticketNumber: "TKT-1" });
+      throw new Error(`unexpected ${method} ${url}`);
+    });
+    renderModal();
+    await waitFor(() => expect(screen.getByText("tickets:modal.buttons.create")).toBeEnabled());
+
+    fireEvent.change(screen.getByLabelText("tickets:modal.fields.taskTitle"), {
+      target: { value: "Billing export timing out" },
+    });
+
+    const link = await screen.findByRole("link", { name: /TKT-42/ }, { timeout: 2000 });
+    expect(link).toHaveAttribute("href", "/tickets?ticket=42");
+    expect(screen.getByRole("alert")).toHaveTextContent("tickets:modal.duplicateWarning");
+
+    // The user can still submit a new issue.
+    fireEvent.change(screen.getByLabelText("tickets:modal.fields.description"), {
+      target: { value: "Third floor" },
+    });
+    const categorySelect = await waitFor(() => {
+      const select = screen
+        .getAllByRole("combobox")
+        .find((el) => within(el).queryByText("bug"));
+      expect(select).toBeDefined();
+      return select as HTMLElement;
+    });
+    fireEvent.change(categorySelect, { target: { value: "bug" } });
+    fireEvent.click(screen.getByText("tickets:modal.buttons.create"));
+    await waitFor(() =>
+      expect(mockApiRequest).toHaveBeenCalledWith("POST", "/api/tasks", expect.objectContaining({ title: "Billing export timing out" }))
+    );
+  });
 });

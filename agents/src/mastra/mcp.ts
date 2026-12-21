@@ -96,7 +96,7 @@ export function sessionFetch(fetchImpl: typeof fetch = fetch) {
   return async (url: string | URL, init?: RequestInit, requestContext?: RequestContext | null) => {
     // Studio has no request context on tool execution, so the run opened for it is the fallback.
     // discoveryUser carries the Studio run for the duration of a tool listing/call (loadRunTools).
-    const user = userFrom(requestContext) ?? discoveryUser.getStore() ?? (await studioRunUser(pendingAgent));
+    const user = userFrom(requestContext) ?? discoveryUser.getStore() ?? (await studioRunUser(listingAgent.getStore()));
     if (!user) throw new Error('No assistant run on this request; refusing to call TicketFlow without one.');
     await ensureFreshToken(user, { fetchImpl });
     const headers = new Headers(init?.headers);
@@ -240,22 +240,23 @@ export function withStudioRun<T>(agentId: 'ticket-assistant' | 'support-assistan
 }
 
 /**
- * The agent whose tools are being loaded right now, while Studio lists them.
- *
- * `loadRunTools` is handed to each Agent as its tool SOURCE, so Mastra calls it with NO request and
- * NO agent argument (the stack trace: formatAgentList -> Agent.loadRunTools). The Studio fallback
- * therefore has to know who is asking; this marks it for the duration of the call, and `pendingAgent`
- * falls back to the staff account for any call that arrives outside it (a real run always carries
- * its own RequestContext, so this never applies to production).
+ * The agent whose tools are being loaded right now. Studio's listing routes (GET /api/agents,
+ * GET /api/agents/:agentId, GET /api/tools) resolve an agent's tool SOURCE with no request context
+ * and no agent argument (the stack trace: formatAgentList -> Agent.loadRunTools), so the listing
+ * has to know which agent is asking. It is set here for the duration of the call, per agent, so
+ * two listings running at once (the Agents page lists every agent in parallel) cannot see each
+ * other's value. A real run always carries its own RequestContext and never reads this.
  */
-let pendingAgent: 'ticket-assistant' | 'support-assistant' | undefined;
+const listingAgent = new AsyncLocalStorage<'ticket-assistant' | 'support-assistant'>();
 
-/** Wraps a loadRunTools result so the Studio account matches the agent being listed. */
+/** Wraps a loadRunTools call so the Studio account matches the agent being listed. */
 export function toolsForAgent<T>(agentId: 'ticket-assistant' | 'support-assistant', load: () => Promise<T>): Promise<T> {
-  pendingAgent = agentId;
-  return load().finally(() => {
-    pendingAgent = undefined;
-  });
+  return listingAgent.run(agentId, load);
+}
+
+/** The agent a listing call is for right now (undefined outside a Studio tool listing). */
+export function listingAgentId(): 'ticket-assistant' | 'support-assistant' | undefined {
+  return listingAgent.getStore();
 }
 
 /**
@@ -265,16 +266,19 @@ export function toolsForAgent<T>(agentId: 'ticket-assistant' | 'support-assistan
  */
 export async function loadRunTools({ requestContext }: { requestContext?: RequestContext } = {}) {
   // A real run always carries its context; only Studio's tool listing arrives without one, and it
-  // names the agent through toolsForAgent (the chat) or withStudioRun (the Tools page).
+  // names the agent through toolsForAgent (the agent's own tool source) or withStudioRun (the
+  // Tools page). Both flip to the seeded eval account when MASTRA_STUDIO_NO_AUTH=true; without
+  // either (production) discovery is refused.
   const listing = studioToolListing.getStore();
-  const user = userFrom(requestContext) ?? (await studioRunUser(listing?.agentId ?? pendingAgent));
+  const agentId = listing?.agentId ?? listingAgent.getStore();
+  const user = userFrom(requestContext) ?? (await studioRunUser(agentId));
   if (!user) throw new Error('No assistant run on this request; refusing to load TicketFlow tools without one.');
   client ??= createTicketFlowClient();
   const permitted = await Promise.all(
-    (listing?.agentId ? [listing.agentId] : listing ? ['ticket-assistant', 'support-assistant'] as const : [pendingAgent]).map(
-      async (agentId) => {
-        // Without an agent named, the chat's request-context user is the only one there is.
-        const as = agentId && agentId !== pendingAgent ? await studioRunUser(agentId) : user;
+    (agentId ? [agentId] : (['ticket-assistant', 'support-assistant'] as const)).map(
+      async (id) => {
+        // One account per side: the staff tools and the customer tools are different runs.
+        const as = userFrom(requestContext) ?? (await studioRunUser(id));
         if (!as) return [];
         const { definitions, errors } = await discoveryUser.run(as, () => client!.listToolDefinitionsWithErrors());
         if (errors[SERVER_NAME]) throw new Error(`TicketFlow MCP discovery failed: ${errors[SERVER_NAME]}`);

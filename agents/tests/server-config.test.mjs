@@ -83,6 +83,16 @@ test('the server answers no cross-origin request and exposes a public /ready, pl
   assert.notEqual(config.apiRoutes[1].requiresAuth, false);
 });
 
+test('Studio tool routes all get a run: agents, tools, and the MCP server page', () => {
+  const paths = createServerConfig(VALID_ENV).middleware.map((m) => m.path);
+  for (const path of ['/api/tools', '/api/tools/*', '/api/agents', '/api/agents/*', '/api/agents/ticket-assistant', '/api/agents/support-assistant']) {
+    assert.ok(paths.includes(path), `missing middleware for ${path}`);
+  }
+  // Studio's MCP page lists a server's tools through /api/mcp/:serverId/tools, outside an agent run.
+  assert.ok(paths.includes('/api/mcp'), 'missing middleware for /api/mcp');
+  assert.ok(paths.includes('/api/mcp/*'), 'missing middleware for /api/mcp/*');
+});
+
 test('readiness: invalid configuration names settings; otherwise the MCP route decides', async () => {
   assert.deepEqual(await assistantReadiness({ ...VALID_ENV, OPENROUTER_API_KEY: '' }), {
     status: 'not_ready',
