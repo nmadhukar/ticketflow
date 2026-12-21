@@ -9,6 +9,7 @@
  * is stored, so Studio never shows that data to anyone with the port.
  */
 import { Observability, MastraStorageExporter, SensitiveDataFilter } from '@mastra/observability';
+import { costSpanProcessor } from './cost-span-processor.ts';
 
 export const observability = new Observability({
   configs: {
@@ -18,8 +19,9 @@ export const observability = new Observability({
       // `mastra` schema, which is what Studio's Traces and Logs pages read.
       exporters: [new MastraStorageExporter()],
       // Ticket text, comments and customer names are in tool inputs and outputs. Masked before
-      // anything is stored, so Studio never shows them to whoever has the port.
-      spanOutputProcessors: [new SensitiveDataFilter()],
+      // anything is stored, so Studio never shows them to whoever has the port. The cost calculator
+      // runs BEFORE the filter, so the cost fields it adds are filtered too (numbers only in them).
+      spanOutputProcessors: [costSpanProcessor(), new SensitiveDataFilter()],
       // Store log lines next to the trace they belong to (Studio's Logs page filters by trace).
       logging: { enabled: true },
     },
