@@ -4,6 +4,7 @@ import type { DbTx } from "../../storage/db";
 import { notifyTicketWebhooks } from "../teamsNotifications";
 import { runCreateTimeAutoResponse } from "../ai/createTimeAutoResponse";
 import { runDuplicateDetection } from "./duplicateDetector";
+import { applySlaToNewTicket } from "../sla/slaService";
 
 /**
  * The one place a validated ticket becomes a row: the insert schema, the author, and
@@ -81,6 +82,14 @@ export async function runTicketCreatedHooks(
     await runCreateTimeAutoResponse(task, actionBaseUrl);
   } catch (e) {
     console.error(`create-time auto-response failed: ${errorType(e)}`);
+  }
+
+  // SLA: a ticket that matches an active policy gets its clocks the moment it exists. Best effort:
+  // an SLA failure must never fail the create. Runs before the re-read, so `current` carries them.
+  try {
+    await applySlaToNewTicket(task);
+  } catch (e) {
+    console.error(`SLA apply failed: ${errorType(e)}`);
   }
 
   // The AI step may have reassigned the ticket: everything below announces the row as it is

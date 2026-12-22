@@ -276,6 +276,13 @@ export const tasks = pgTable("tasks", {
   estimatedHours: integer("estimated_hours"),
   actualHours: integer("actual_hours"),
   tags: text("tags").array(), // Array of tags for better categorization
+  // SLA clocks (0038). Written by server/services/sla/slaService.ts only; null until a policy applies.
+  slaPolicyId: integer("sla_policy_id").references(() => slaPolicies.id),
+  slaFirstResponseDueAt: timestamp("sla_first_response_due_at"),
+  slaResolutionDueAt: timestamp("sla_resolution_due_at"),
+  slaFirstResponseAt: timestamp("sla_first_response_at"),
+  slaBreachedAt: timestamp("sla_breached_at"),
+  slaEscalatedAt: timestamp("sla_escalated_at"),
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
 }, (table) => [
@@ -1423,3 +1430,55 @@ export const assistantAuditEvents = pgTable(
 );
 
 export type AssistantAuditEvent = typeof assistantAuditEvents.$inferSelect;
+
+/**
+ * 0038 SLA policies and per-ticket SLA clocks.
+ *
+ * A policy is a small rule set: which tickets it covers (priority and optional category, both
+ * closed sets, '*' meaning any), how long the first staff response and the resolution may take
+ * (minutes, measured on the 24/7 clock), and who is told when someone escalates. One policy can be
+ * flagged default; a ticket picks the most specific active policy that matches it.
+ *
+ * The per-ticket clock lives on `tasks` (slaFirstResponseDueAt, slaResolutionDueAt, slaBreachedAt,
+ * slaEscalatedAt) so a ticket row tells its SLA state without a join. sla_policy_id records which
+ * policy applied.
+ */
+export const slaPolicies = pgTable(
+  "sla_policies",
+  {
+    id: serial("id").primaryKey(),
+    name: varchar("name", { length: 120 }).notNull(),
+    description: text("description"),
+    /** Closed set; '*' means any priority. */
+    priority: varchar("priority", { length: 20 }).notNull().default("*"),
+    /** Closed set; '*' means any category. */
+    category: varchar("category", { length: 50 }).notNull().default("*"),
+    /** Minutes to the first staff response (measured from creation). */
+    firstResponseMinutes: integer("first_response_minutes").notNull(),
+    /** Minutes to resolution (measured from creation). */
+    resolutionMinutes: integer("resolution_minutes").notNull(),
+    isActive: boolean("is_active").notNull().default(true),
+    isDefault: boolean("is_default").notNull().default(false),
+    /** Who an escalated ticket is handed to; null means notify managers/admins of the ticket's scope. */
+    escalateToUserId: varchar("escalate_to_user_id").references(() => users.id),
+    escalateToTeamId: integer("escalate_to_team_id").references(() => teams.id),
+    createdAt: timestamp("created_at").defaultNow(),
+    updatedAt: timestamp("updated_at").defaultNow(),
+  },
+  (table) => [
+    index("sla_policies_priority_category_idx").on(table.priority, table.category),
+  ]
+);
+
+export type SlaPolicy = typeof slaPolicies.$inferSelect;
+export type InsertSlaPolicy = typeof slaPolicies.$inferInsert;
+
+/** SLA columns added to `tasks` (0038). Kept in one place so the schema and the fixup agree. */
+export const TASK_SLA_COLUMNS = [
+  "sla_policy_id",
+  "sla_first_response_due_at",
+  "sla_resolution_due_at",
+  "sla_first_response_at",
+  "sla_breached_at",
+  "sla_escalated_at",
+] as const;

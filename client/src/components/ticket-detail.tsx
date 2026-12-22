@@ -30,6 +30,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { CommentItem } from "@/components/comments/comment-item";
 import { describeHistoryItem, type TicketHistoryItem } from "@/lib/ticketHistory";
 import NextBestActionCard from "@/components/ticket-next-best-action";
+import TicketSlaBadge from "@/components/ticket-sla-badge";
 
 interface TicketDetailProps {
   ticketId: number;
@@ -425,6 +426,8 @@ export default function TicketDetail({ ticketId, onClose }: TicketDetailProps) {
                     Duplicate of {(ticket as { duplicateOf: string }).duplicateOf}
                   </Badge>
                 )}
+                {/* SLA state for this ticket (server/services/sla/slaService.ts). Hidden when no policy covers it. */}
+                <TicketSlaBadge ticketId={ticketId} />
               </div>
               <h3 className="text-lg font-semibold">{ticket.title}</h3>
               <p className="text-muted-foreground">{ticket.description}</p>

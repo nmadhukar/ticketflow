@@ -1,15 +1,16 @@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { Palette, TicketIcon, Settings, Mail } from "lucide-react";
+import { Palette, TicketIcon, Settings, Mail, Timer } from "lucide-react";
 import BrandingTab from "./BrandingTab";
 import EmailTab from "./EmailTab";
 import PreferencesTab from "./PreferencesTab";
 import TicketsTab from "./TicketsTab";
+import SlaTab from "./SlaTab";
 import { DEFAULT_COMPANY } from "@shared/constants";
 
 type CompanyConsoleProps = {
-  defaultTab?: "branding" | "tickets" | "preferences" | "email";
+  defaultTab?: "branding" | "tickets" | "preferences" | "email" | "sla";
 };
 
 const CompanyConsole = (_props: CompanyConsoleProps) => {
@@ -78,6 +79,10 @@ const CompanyConsole = (_props: CompanyConsoleProps) => {
           <Mail className="h-4 w-4" />
           <span>Email</span>
         </TabsTrigger>
+        <TabsTrigger className="px- flex items-center gap-2" value="sla">
+          <Timer className="h-4 w-4" />
+          <span>SLA</span>
+        </TabsTrigger>
       </TabsList>
 
       <TabsContent value="branding">
@@ -91,6 +96,9 @@ const CompanyConsole = (_props: CompanyConsoleProps) => {
       </TabsContent>
       <TabsContent value="email">
         <EmailTab />
+      </TabsContent>
+      <TabsContent value="sla">
+        <SlaTab />
       </TabsContent>
     </Tabs>
   );

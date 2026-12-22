@@ -116,6 +116,33 @@ export const REQUIRED_TABLES: RequiredTable[] = [
       "result_ref",
     ],
   },
+  // 0038 SLA columns on tasks. Without these every SLA read errors.
+  {
+    table: "tasks",
+    columns: [
+      "sla_policy_id",
+      "sla_first_response_due_at",
+      "sla_resolution_due_at",
+      "sla_first_response_at",
+      "sla_breached_at",
+      "sla_escalated_at",
+    ],
+  },
+  // 0038 SLA policies.
+  {
+    table: "sla_policies",
+    columns: [
+      "name",
+      "priority",
+      "category",
+      "first_response_minutes",
+      "resolution_minutes",
+      "is_active",
+      "is_default",
+      "escalate_to_user_id",
+      "escalate_to_team_id",
+    ],
+  },
 ];
 
 /** 0014: unique partial index over hashed keys. */

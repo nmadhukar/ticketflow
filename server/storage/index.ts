@@ -627,6 +627,13 @@ export class DatabaseStorage implements IStorage {
         estimatedHours: tasks.estimatedHours,
         actualHours: tasks.actualHours,
         tags: tasks.tags,
+        // SLA clocks (0038): the ticket row carries its SLA state (server/services/sla).
+        slaPolicyId: tasks.slaPolicyId,
+        slaFirstResponseDueAt: tasks.slaFirstResponseDueAt,
+        slaResolutionDueAt: tasks.slaResolutionDueAt,
+        slaFirstResponseAt: tasks.slaFirstResponseAt,
+        slaBreachedAt: tasks.slaBreachedAt,
+        slaEscalatedAt: tasks.slaEscalatedAt,
         createdAt: tasks.createdAt,
         updatedAt: tasks.updatedAt,
         creatorName: sql<string>`CASE WHEN creator.id IS NULL THEN 'Unknown' ELSE ${displayNameSql("creator.first_name", "creator.last_name", "creator.role")} END`,

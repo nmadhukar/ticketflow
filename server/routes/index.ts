@@ -79,6 +79,7 @@ import {
   scheduleKnowledgeLearning,
 } from "../services/ai/knowledgeBaseLearning";
 import { scheduleTicketAutoClose } from "../services/tickets/autoClose";
+import { scheduleSlaSweep } from "../services/sla/slaService";
 import {
   closeOnCustomerConfirmation,
   isConfirmationReply,
@@ -5529,6 +5530,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
   if (process.env.AUTOCLOSE_DISABLED !== "1") {
     scheduleTicketAutoClose();
     console.log("Ticket auto-close scheduler initialized (runs hourly)");
+  }
+
+  // SLA breach/escalation sweep: stamps breaches and escalates once, every five minutes. The timer
+  // is unref'd (Jest imports the routes without a server) and the sweep is idempotent.
+  if (process.env.SLA_SWEEP_DISABLED !== "1") {
+    scheduleSlaSweep();
+    console.log("SLA sweep scheduler initialized (runs every 5 minutes)");
   }
 
   // CopilotKit copilot (optional): its own middleware, acting only on

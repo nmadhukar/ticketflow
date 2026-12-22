@@ -72,6 +72,9 @@ export const DEFAULT_TRIAGE_TOOL_ALLOWLIST = [
   "next_best_action",
   // Why a reopened ticket came back, graded from its SAVED run (postmortem/route.ts). Read-only.
   "reopen_postmortem",
+  // SLA read-only: one ticket's SLA state and the staff SLA summary.
+  "get_ticket_sla",
+  "get_sla_summary",
   "propose_comment",
 ];
 

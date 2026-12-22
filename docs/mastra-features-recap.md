@@ -186,4 +186,5 @@ Two places Mastra lives:
 | Judges | Studio Scorers | set `ASSISTANT_JUDGE_MODEL` (else `none`) |
 | Staff memory | Studio Memory | `ASSISTANT_STAFF_HISTORY=true` + `MASTRA_DATABASE_URL` |
 | Reopen postmortem | staff chat: ask "why did TKT-… come back?" | `ASSISTANT_STAFF_HISTORY=true` + `ASSISTANT_JUDGE_MODEL` |
+| SLA policies & escalation | `docs/DEMO-sla.md` | `npm run db:migrate-sql && npm run db:push` |
 | Run evals | `npm run eval` (agents) | seeded eval users |

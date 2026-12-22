@@ -59,6 +59,13 @@ export default function Dashboard() {
     enabled: isAuthenticated && (user as any)?.role === "admin",
   });
 
+  // SLA summary for staff (scoped to what the caller can see; customers get 403 and this stays off).
+  const { data: slaSummary } = useQuery<any>({
+    queryKey: ["/api/sla/summary"],
+    retry: false,
+    enabled: isAuthenticated && ["admin", "manager", "agent"].includes((user as any)?.role),
+  });
+
   if (isLoading || !isAuthenticated) {
     return (
       <div className="min-h-screen flex items-center justify-center">
@@ -102,6 +109,17 @@ export default function Dashboard() {
           <StatsCard title={t("dashboard:admin.urgentPriority")} value={stats?.urgent ?? systemStats?.urgentTickets ?? 0} icon={<AlertTriangle className="h-4 w-4" />} loading={statsLoading || systemStatsLoading} error={statsError && systemStatsError} />
           <StatsCard title={t("dashboard:admin.pendingArticles")} value={systemStats?.pendingArticles ?? 0} subtitle={t("dashboard:admin.pendingArticlesSubtitle")} icon={<FileCheck className="h-4 w-4" />} loading={systemStatsLoading} error={systemStatsError} onClick={() => { window.location.href = "/knowledge-base?status=draft"; }} />
           <StatsCard title={t("dashboard:admin.avgResolutionTime")} value={typeof systemStats?.avgResolutionTime === "number" ? `${systemStats.avgResolutionTime.toFixed(1)}h` : "N/A"} subtitle={t("dashboard:admin.hours")} icon={<Settings className="h-4 w-4" />} loading={systemStatsLoading} error={systemStatsError} />
+          {slaSummary && (
+            <StatsCard
+              title="SLA open"
+              value={`${slaSummary.openBreached ?? 0} breached`}
+              subtitle={`${slaSummary.openAtRisk ?? 0} at risk · ${slaSummary.openTracked ?? 0} on track`}
+              icon={<AlertTriangle className="h-4 w-4" />}
+              iconBg="bg-destructive/10"
+              iconColor="text-destructive"
+              onClick={() => { window.location.href = "/tickets"; }}
+            />
+          )}
         </div>
       </section>
       <section aria-labelledby="organization-overview" className="space-y-4">

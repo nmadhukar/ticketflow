@@ -19,6 +19,7 @@ import { TicketError, guard } from "./ticketError";
 import { defaultTriageAssignment, resetDefaultTriageTeam } from "./triage";
 import { HttpError } from "../../http/errors";
 import { findDuplicate } from "./duplicateDetector";
+import { recordFirstStaffResponse, reapplySlaToTicket } from "../sla/slaService";
 
 export { TicketError } from "./ticketError";
 export type { TicketDTO, CommentDTO } from "./serializers";
@@ -467,6 +468,11 @@ export async function updateTicket(
       actionBaseUrl: ctx.actionBaseUrl ?? null,
     });
 
+    // SLA: a priority/category change picks a different policy and moves the due dates. Best effort.
+    if (updates.priority !== undefined || updates.category !== undefined) {
+      await reapplySlaToTicket(updatedTask);
+    }
+
     return {
       ticket: toTicketDTO(updatedTask),
       appliedFields: Object.keys(updates).filter((k) => updates[k] !== undefined),
@@ -529,6 +535,9 @@ export async function addComment(user: User, id: number, content: unknown): Prom
     const data = insertTaskCommentSchema.parse({ content: body.content, taskId: id, userId: user.id });
     const comment = await storage.addTaskComment(data);
     await notifyCommentAdded(id);
+    // A staff member's first reply stops the SLA first-response clock (customers never do).
+    // Best effort: the comment is written whether or not the stamp lands.
+    await recordFirstStaffResponse(id, user);
     return toCommentDTO(comment);
   });
 }

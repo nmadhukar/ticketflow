@@ -354,6 +354,47 @@ export function registerAppTools(server: McpServer, user: User, threadOwnerId?: 
   );
 
   server.registerTool(
+    "get_ticket_sla",
+    {
+      description:
+        "This ticket's SLA state (read-only): the policy that covers it, state (on_track, at_risk, breached, met or none), first-response and resolution due dates and the minutes left on the nearest open clock. Same access as get_ticket: only tickets the caller can see.",
+      inputSchema: z.object({ id: ticketRefArg() }),
+      annotations: { readOnlyHint: true, title: "Ticket SLA" },
+    },
+    (args) =>
+      runTool(async () => {
+        const ticketId = await resolveTicketId(args.id);
+        return guard(async () => {
+          // Same access rule as get_ticket (assertTaskAccess inside getTicket).
+          const { getTicket } = await import("../services/tickets/ticketService");
+          const { getTicketSla } = await import("../services/sla/slaService");
+          const ticket = await getTicket(user, ticketId);
+          return getTicketSla(ticket as never);
+        });
+      })
+  );
+
+  server.registerTool(
+    "get_sla_summary",
+    {
+      description:
+        "Live SLA counts over the tickets the caller can see: how many are on track, at risk, breached and met, plus the at-risk and breached ticket lists (id, ticket number, title, due date). Staff only (customers are refused).",
+      inputSchema: z.object({}),
+      annotations: { readOnlyHint: true, title: "SLA summary" },
+    },
+    () =>
+      runTool(async () => {
+        if (normalizeRole(user.role) === "customer") {
+          return { error: "FORBIDDEN", message: "This is a staff-only feature" };
+        }
+        return guard(async () => {
+          const { getSlaSummary } = await import("../services/sla/slaService");
+          return getSlaSummary({ id: user.id, role: user.role });
+        });
+      })
+  );
+
+  server.registerTool(
     "get_stats",
     {
       description:

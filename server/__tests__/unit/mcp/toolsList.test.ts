@@ -42,7 +42,7 @@ async function connect() {
 }
 
 describe("MCP tools/list", () => {
-  it("lists exactly the eight ticket tools, the seventeen app tools (MCP2, plus list_routing_options for the copilot, search_proven_solutions, next_best_action and reopen_postmortem) and the eleven document tools (MCP4), each with a description and an object input schema", async () => {
+  it("lists exactly the eight ticket tools, the nineteen app tools (MCP2, plus list_routing_options for the copilot, search_proven_solutions, next_best_action, reopen_postmortem and the SLA reads get_ticket_sla/get_sla_summary) and the eleven document tools (MCP4), each with a description and an object input schema", async () => {
     const { client } = await connect();
     const { tools } = await client.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual(
@@ -72,6 +72,8 @@ describe("MCP tools/list", () => {
         "reopen_postmortem",
         "get_ticket_history",
         "check_duplicate",
+        "get_ticket_sla",
+        "get_sla_summary",
         "search_documents",
         "get_document",
         "check_citation",
@@ -86,7 +88,7 @@ describe("MCP tools/list", () => {
         "update_knowledge_article",
       ].sort()
     );
-    expect(tools).toHaveLength(37);
+    expect(tools).toHaveLength(39);
     for (const t of tools) {
       expect(typeof t.description).toBe("string");
       expect((t.description ?? "").length).toBeGreaterThan(10);

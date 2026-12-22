@@ -49,6 +49,7 @@ export const ASSISTANT_READ_TOOLS: Record<AssistantAgentId, readonly string[]> =
   // 11 read tools + 3 proposals = 14 (reopen_postmortem is staff-only: a customer has no saved run).
   "support-assistant": SHARED_READS,
   // 19 read tools + 1 proposal (propose_comment) = 20, the count Mastra Studio shows per agent.
+  // 21 reads since get_ticket_sla and get_sla_summary joined the staff set.
   "ticket-assistant": [
     ...SHARED_READS,
     "list_guideline_categories",
@@ -63,6 +64,9 @@ export const ASSISTANT_READ_TOOLS: Record<AssistantAgentId, readonly string[]> =
     // Reopen postmortem: why the ticket came back, graded from the SAVED run (assistant/postmortem.ts).
     // Staff only on purpose - it reads a staff conversation, and a customer has no saved run.
     "reopen_postmortem",
+    // SLA reads: one ticket's SLA state, and the staff SLA summary (breached / at risk lists).
+    "get_ticket_sla",
+    "get_sla_summary",
   ],
 };
 
