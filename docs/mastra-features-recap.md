@@ -188,3 +188,4 @@ Two places Mastra lives:
 | Reopen postmortem | staff chat: ask "why did TKT-… come back?" | `ASSISTANT_STAFF_HISTORY=true` + `ASSISTANT_JUDGE_MODEL` |
 | SLA policies & escalation | `docs/DEMO-sla.md` | `npm run db:migrate-sql && npm run db:push` |
 | Run evals | `npm run eval` (agents) | seeded eval users |
+| Replay Lab CI Gate (Studio `replay-lab` + PR check) | `docs/DEMO-replay-gate.md` | `npm run gate:diff -- --diff=<file>` else `npm run gate:replay -- --fixture` |

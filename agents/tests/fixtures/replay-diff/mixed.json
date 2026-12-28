@@ -1,0 +1,52 @@
+{
+  "total": 2,
+  "improved": 1,
+  "regressed": 1,
+  "unchanged": 0,
+  "savedAvg": 3,
+  "candidateAvg": 3,
+  "netChange": 0,
+  "summary": "Replayed 2 saved conversation(s): 1 improved, 1 regressed, 0 unchanged. Average checks passed 3 -> 3 (0).",
+  "verdicts": [
+    {
+      "threadId": "fixture-sso-access",
+      "outcome": "improved",
+      "fixed": ["tone"],
+      "broke": [],
+      "savedPassed": 3,
+      "candidatePassed": 4,
+      "compared": 4
+    },
+    {
+      "threadId": "fixture-duplicate-charge",
+      "outcome": "regressed",
+      "fixed": [],
+      "broke": ["grounding"],
+      "savedPassed": 4,
+      "candidatePassed": 3,
+      "compared": 4
+    }
+  ],
+  "topRegressions": [
+    {
+      "threadId": "fixture-duplicate-charge",
+      "outcome": "regressed",
+      "fixed": [],
+      "broke": ["grounding"],
+      "savedPassed": 4,
+      "candidatePassed": 3,
+      "compared": 4
+    }
+  ],
+  "topImprovements": [
+    {
+      "threadId": "fixture-sso-access",
+      "outcome": "improved",
+      "fixed": ["tone"],
+      "broke": [],
+      "savedPassed": 3,
+      "candidatePassed": 4,
+      "compared": 4
+    }
+  ]
+}

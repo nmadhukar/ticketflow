@@ -17,7 +17,9 @@
     "triage:routing-demo": "node --experimental-strip-types --no-warnings scripts/triage-routing-demo.ts",
     "eval:seed": "node --experimental-strip-types --no-warnings --env-file=.env scripts/seed-scorer-demo.ts",
     "eval:experiment": "node --experimental-strip-types --no-warnings --env-file=.env scripts/run-demo-experiment.ts",
-    "digest:live": "node --experimental-strip-types --no-warnings --env-file=.env scripts/digest-live.ts"
+    "digest:live": "node --experimental-strip-types --no-warnings --env-file=.env scripts/digest-live.ts",
+    "gate:replay": "node --experimental-strip-types --no-warnings --env-file=.env src/mastra/evaluation/replay-gate-cli.ts",
+    "gate:diff": "node --experimental-strip-types --no-warnings src/mastra/evaluation/replay-gate-cli.ts"
   },
   "dependencies": {
     "@mastra/core": "1.78.0",

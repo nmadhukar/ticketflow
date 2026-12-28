@@ -1,0 +1,33 @@
+{
+  "total": 1,
+  "improved": 1,
+  "regressed": 0,
+  "unchanged": 0,
+  "savedAvg": 3,
+  "candidateAvg": 4,
+  "netChange": 1,
+  "summary": "Replayed 1 saved conversation(s): 1 improved, 0 regressed, 0 unchanged. Average checks passed 3 -> 4 (+1).",
+  "verdicts": [
+    {
+      "threadId": "fixture-invoice-export",
+      "outcome": "improved",
+      "fixed": ["tone"],
+      "broke": [],
+      "savedPassed": 3,
+      "candidatePassed": 4,
+      "compared": 4
+    }
+  ],
+  "topRegressions": [],
+  "topImprovements": [
+    {
+      "threadId": "fixture-invoice-export",
+      "outcome": "improved",
+      "fixed": ["tone"],
+      "broke": [],
+      "savedPassed": 3,
+      "candidatePassed": 4,
+      "compared": 4
+    }
+  ]
+}

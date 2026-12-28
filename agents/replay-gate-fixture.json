@@ -1,0 +1,61 @@
+{
+  "gate": {
+    "verdict": "GO",
+    "pass": true,
+    "reason": "GO: 3 improved, 0 regressed, average checks passed 1.25 -> 2.",
+    "exitCode": 0,
+    "allow": [
+      "GO"
+    ],
+    "maxRegressed": 0,
+    "minComparable": 1,
+    "comparable": 4
+  },
+  "diff": {
+    "total": 4,
+    "improved": 3,
+    "regressed": 0,
+    "unchanged": 1,
+    "savedAvg": 1.25,
+    "candidateAvg": 2,
+    "netChange": 0.75,
+    "summary": "Replayed 4 saved conversation(s): 3 improved, 0 regressed, 1 unchanged. Average checks passed 1.25 -> 2 (+0.75).",
+    "topRegressions": [],
+    "topImprovements": [
+      {
+        "threadId": "fixture-sso-access",
+        "outcome": "improved",
+        "fixed": [
+          "tone"
+        ],
+        "broke": [],
+        "savedPassed": 1,
+        "candidatePassed": 2,
+        "compared": 2
+      },
+      {
+        "threadId": "fixture-duplicate-charge",
+        "outcome": "improved",
+        "fixed": [
+          "tone"
+        ],
+        "broke": [],
+        "savedPassed": 1,
+        "candidatePassed": 2,
+        "compared": 2
+      },
+      {
+        "threadId": "fixture-unknown-ticket",
+        "outcome": "improved",
+        "fixed": [
+          "tone"
+        ],
+        "broke": [],
+        "savedPassed": 1,
+        "candidatePassed": 2,
+        "compared": 2
+      }
+    ]
+  },
+  "decision": "GO"
+}

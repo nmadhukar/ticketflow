@@ -1,0 +1,13 @@
+{
+  "total": 0,
+  "improved": 0,
+  "regressed": 0,
+  "unchanged": 0,
+  "savedAvg": 0,
+  "candidateAvg": 0,
+  "netChange": 0,
+  "summary": "No saved conversations were replayed: nothing to compare.",
+  "verdicts": [],
+  "topRegressions": [],
+  "topImprovements": []
+}

@@ -1,0 +1,161 @@
+name: Replay Lab CI Gate
+
+# The AI regression gate: when an agent prompt, instruction or model changes in a pull request,
+# replay the saved conversations through the candidate and block the PR when the replay says
+# NO-GO / MIXED, or when there is no comparable evidence. See agents/README-replay-gate.md.
+on:
+  pull_request:
+    paths:
+      - 'agents/src/mastra/agents/**'
+      - 'agents/src/mastra/evaluation/**'
+      - 'agents/src/mastra/workflows/**'
+      - 'agents/src/mastra/postmortem/**'
+      - 'agents/src/mastra/config.ts'
+      - 'agents/src/mastra/skills/**'
+      - 'server/assistant/**'
+      - 'server/services/tickets/nextBestAction.ts'
+      - 'server/services/tickets/provenSolutions*.ts'
+      - '.github/workflows/replay-gate.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'agents/src/mastra/agents/**'
+      - 'agents/src/mastra/evaluation/**'
+  workflow_dispatch:
+    inputs:
+      model:
+        description: 'Candidate model override (provider/model), empty keeps the agent model'
+        required: false
+        type: string
+      addendum:
+        description: 'Extra instruction text appended to the candidate agent'
+        required: false
+        type: string
+      agent:
+        description: 'Agent to replay'
+        required: false
+        default: ticket-assistant
+        type: choice
+        options: [ticket-assistant, support-assistant]
+      limit:
+        description: 'Saved threads to replay (1-20)'
+        required: false
+        default: '5'
+        type: string
+
+concurrency:
+  group: replay-gate-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.13'
+          cache: npm
+          cache-dependency-path: agents/package-lock.json
+
+      - name: Install agents dependencies
+        working-directory: agents
+        run: npm ci
+
+      - name: Type-check and unit-test the gate (no model, no database)
+        working-directory: agents
+        run: |
+          npm run check
+          node --experimental-strip-types --no-warnings --test tests/replay-gate.test.mjs
+
+      # The live replay needs the app's eval harness (it opens the read-only run) and a seeded staff
+      # thread in the `mastra` schema. Without the secrets the gate does not pretend to pass: it
+      # runs the diff-file mode against an empty replay, which is NO-SIGNAL (exit 3), not GO.
+      - name: Replay Lab CI Gate
+        id: gate
+        working-directory: agents
+        env:
+          EVAL_APP_URL: ${{ secrets.EVAL_APP_URL }}
+          MASTRA_DATABASE_URL: ${{ secrets.MASTRA_DATABASE_URL }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          ASSISTANT_AGENT_SECRET: 'agent-hop-ci-gate-secret-with-32-characters!'
+          ASSISTANT_MCP_URL: 'http://127.0.0.1:5100/internal/mcp'
+          NODE_ENV: development
+        run: |
+          set +e
+          LIMIT='${{ github.event.inputs.limit || '5' }}'
+          AGENT='${{ github.event.inputs.agent || 'ticket-assistant' }}'
+          MODEL='${{ github.event.inputs.model }}'
+          ADDENDUM='${{ github.event.inputs.addendum }}'
+          ARGS=("--agent=${AGENT}" "--limit=${LIMIT}" "--out=replay-gate.json")
+          if [ -n "${MODEL}" ]; then ARGS+=("--model=${MODEL}"); fi
+          if [ -n "${ADDENDUM}" ]; then ARGS+=("--addendum=${ADDENDUM}"); fi
+          node --experimental-strip-types --no-warnings src/mastra/evaluation/replay-gate-cli.ts "${ARGS[@]}"
+          CODE=$?
+          echo "exit_code=${CODE}"
+          echo "exit_code=${CODE}" >> "$GITHUB_OUTPUT"
+          exit 0
+
+      - name: Write the gate summary
+        if: always()
+        run: |
+          if [ -f agents/replay-gate.json ]; then
+            node -e "const r=require('./agents/replay-gate.json');const g=r.gate;console.log('## Replay Lab CI Gate: '+g.verdict);console.log('');console.log((g.pass?'PASS':'BLOCKED')+' - '+g.reason);" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo 'No gate report was written: the replay could not run (see the job log).' >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Comment the verdict on the pull request
+        if: always() && github.event_name == 'pull_request'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const path = 'agents/replay-gate.json';
+            let body;
+            if (fs.existsSync(path)) {
+              const report = JSON.parse(fs.readFileSync(path, 'utf8'));
+              const g = report.gate, d = report.diff;
+              const rows = (list) => list.map((v) => `| ${v.threadId} | ${v.outcome} | ${v.savedPassed} | ${v.candidatePassed} | ${[...v.broke.map((c) => '-' + c), ...v.fixed.map((c) => '+' + c)].join(' ') || '-'} |`).join('\n');
+              const table = (title, list) => list.length ? `### ${title}\n| Thread | Outcome | Saved passed | Candidate passed | Changes |\n|---|---|---:|---:|---|\n${rows(list)}\n` : '';
+              body = [
+                `## Replay Lab CI Gate: ${g.verdict}`,
+                g.pass ? '**PASS** - safe to ship.' : '**BLOCKED** - do not ship.',
+                `- **Reason:** ${g.reason}`,
+                `- **Threads:** ${d.total} total, ${d.improved} improved, ${d.regressed} regressed, ${d.unchanged} unchanged`,
+                `- **Average checks passed:** ${d.savedAvg} -> ${d.candidateAvg} (net ${d.netChange >= 0 ? '+' : ''}${d.netChange})`,
+                table('Top regressions', d.topRegressions),
+                table('Top improvements', d.topImprovements),
+                `_Run: ${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}_`,
+              ].filter(Boolean).join('\n');
+            } else {
+              body = '## Replay Lab CI Gate: NO-SIGNAL\n**BLOCKED** - the replay could not run (no gate report was written). Check the job log and the repository secrets.';
+            }
+            const marker = '<!-- replay-lab-gate -->';
+            const { data: comments } = await github.rest.issues.listComments({ owner: context.repo.owner, repo: context.repo.repo, issue_number: context.issue.number });
+            const previous = comments.find((c) => c.body && c.body.includes(marker));
+            const full = `${marker}\n${body}`;
+            if (previous) await github.rest.issues.updateComment({ owner: context.repo.owner, repo: context.repo.repo, comment_id: previous.id, body: full });
+            else await github.rest.issues.createComment({ owner: context.repo.owner, repo: context.repo.repo, issue_number: context.issue.number, body: full });
+
+      # The step that actually fails the check: any non-zero gate code blocks the merge.
+      - name: Enforce the gate decision
+        if: always()
+        run: |
+          CODE='${{ steps.gate.outputs.exit_code }}'
+          if [ "${CODE}" = "0" ]; then
+            echo 'GO: the replay passed.'
+            exit 0
+          fi
+          if [ "${CODE}" = "3" ]; then
+            echo '::error title=Replay Lab CI Gate::NO-SIGNAL - no comparable replay evidence (missing secrets, no saved threads, or no graded checks). Run the replay with the eval harness and a judge model configured.'
+            exit 1
+          fi
+          echo '::error title=Replay Lab CI Gate::BLOCKED - the candidate regressed on the replayed conversations. Fix the prompt/model or attach a MIXED decision for a human review.'
+          exit 1

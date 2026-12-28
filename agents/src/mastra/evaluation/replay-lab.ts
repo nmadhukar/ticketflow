@@ -96,7 +96,7 @@ export async function loadReplayCorpus(
     return [];
   }
   const capped = Math.max(1, Math.min(MAX_REPLAY_THREADS, limit));
-  let threads: Array<{ id: string; resourceId?: string | null }> = [];
+  let threads: Array<{ id: string; resourceId?: string | null }>;
   try {
     const listed = await memory.listThreads({
       page: 0,
