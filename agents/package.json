@@ -20,7 +20,8 @@
     "digest:live": "node --experimental-strip-types --no-warnings --env-file=.env scripts/digest-live.ts",
     "ledger:demo": "node --experimental-strip-types --no-warnings --env-file=.env scripts/ledger-demo.ts",
     "gate:replay": "node --experimental-strip-types --no-warnings --env-file=.env src/mastra/evaluation/replay-gate-cli.ts",
-    "gate:diff": "node --experimental-strip-types --no-warnings src/mastra/evaluation/replay-gate-cli.ts"
+    "gate:diff": "node --experimental-strip-types --no-warnings src/mastra/evaluation/replay-gate-cli.ts",
+    "incident:demo": "node --experimental-strip-types --no-warnings --env-file=.env scripts/incident-demo.ts"
   },
   "dependencies": {
     "@mastra/core": "1.78.0",

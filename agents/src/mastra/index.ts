@@ -19,6 +19,7 @@ import { helpdeskWorkflow } from './workflows/helpdesk-workflow.ts';
 import { duplicateClusterDigest } from './workflows/duplicate-cluster-workflow.ts';
 import { replayLabWorkflow } from './workflows/replay-lab-workflow.ts';
 import { ticketLedgerWorkflow } from './workflows/ticket-ledger-workflow.ts';
+import { incidentWarRoomWorkflow } from './incident/workflow.ts';
 import { observability } from './observability.ts';
 import { listStudioToolsFor } from './tool-listing.ts';
 import { studioToolRegistry, setStudioRegistryTarget } from './studio-tools.ts';
@@ -65,6 +66,7 @@ export const mastra = new Mastra({
     'duplicate-cluster-digest': duplicateClusterDigest,
     'replay-lab': replayLabWorkflow,
     'ticket-ledger': ticketLedgerWorkflow,
+    'incident-war-room': incidentWarRoomWorkflow,
   },
   // Studio's Workspaces page: the skills and reference notes the agent works from.
   workspace,

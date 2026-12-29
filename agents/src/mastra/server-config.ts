@@ -6,6 +6,7 @@ import { withStudioToolsRegistered } from './studio-tools.ts';
 import { createTriageRoute } from './triage/route.ts';
 import { createPostmortemRoute } from './postmortem/route.ts';
 import { createLedgerRoute } from './ledger/route.ts';
+import { createIncidentRoute } from './incident/route.ts';
 
 /** A usable port from the environment, or the fallback. Never throws on junk. */
 function readPort(raw: string | undefined, fallback: number): number {
@@ -85,6 +86,9 @@ export function createServerConfig(env: NodeJS.ProcessEnv = process.env) {
       // The staff-internal continuity ledger (ledger/route.ts): POST /ledger updates one ticket's
       // case file, GET /ledger reads it. Both 404 unless ASSISTANT_LEDGER_ENABLED=true.
       ...createLedgerRoute(env),
+      // The Incident War Room (incident/route.ts): POST /incident runs it (suspends for approval),
+      // POST /incident/:runId/resume continues after a manager's approve/reject. Same switch.
+      ...createIncidentRoute(env),
     ],
   };
 }

@@ -105,6 +105,17 @@ const RUN_ROUTES = ['stream', 'generate'];
 export const DIGEST_WORKFLOW_ID = 'duplicate-cluster-digest';
 const digestRoot = `/api/workflows/${DIGEST_WORKFLOW_ID}`;
 
+/** The Incident War Room a staff run may drive: the same starting calls (never a cancel or a
+ *  raw resume - resume goes through POST /incident/:runId/resume, which validates the approval). */
+export const INCIDENT_WORKFLOW_ID = 'incident-war-room';
+const incidentRoot = `/api/workflows/${INCIDENT_WORKFLOW_ID}`;
+export function isIncidentWorkflowRoute(method: string, url: URL): boolean {
+  return (
+    method.toUpperCase() === 'POST' &&
+    [`${incidentRoot}/create-run`, `${incidentRoot}/start`, `${incidentRoot}/start-async`].includes(url.pathname)
+  );
+}
+
 /** POST /api/workflows/duplicate-cluster-digest/{create-run,start,start-async} */
 export function isDigestWorkflowRoute(method: string, url: URL): boolean {
   return (
@@ -181,6 +192,19 @@ export class TicketFlowSessionAuth extends MastraAuthProvider<AssistantUser> {
     // The continuity ledger workflow (workflows/ticket-ledger-workflow.ts): a STAFF run may start
     // the ledger update for a ticket, nothing else about workflows. Same rule as the digest.
     if (user.agentId === HISTORY_AGENT_ID && isLedgerWorkflowRoute(method, url)) return true;
+    // The Incident War Room (incident/route.ts): staff only, POST on /incident (start) or
+    // /incident/:runId/resume (approval), plus the workflow's starting calls. The route answers
+    // 404 while the shared ledger switch is off, so this opens no door an operator did not open.
+    if (
+      user.agentId === HISTORY_AGENT_ID &&
+      raw.method.toUpperCase() === 'POST' &&
+      (url.pathname === '/incident' ||
+        url.pathname === '/api/incident' ||
+        /^\/(?:api\/)?incident\/[^/]+\/resume$/.test(url.pathname))
+    ) {
+      return true;
+    }
+    if (user.agentId === HISTORY_AGENT_ID && isIncidentWorkflowRoute(method, url)) return true;
     // The create-time structured triage endpoint (triage/route.ts). The app calls it for a new ticket
     // as the signed-in user; the agent token it presents already names that user and run. The route
     // itself refuses with 404 when MASTRA_TRIAGE_MODEL is unset, so this only opens a closed door

@@ -74,6 +74,9 @@ services:
       # switch has to be given here or Studio's Agents page would never list it. The image also has
       # to be REBUILT, not restarted, for new src/ files to reach it.
       MASTRA_TRIAGE_MODEL: ${MASTRA_TRIAGE_MODEL:-openai/gpt-4o-mini}
+      # Local Studio only: the continuity ledger's sidecar routes (/ledger) and the Incident War Room
+      # (/incident, /incident/:runId/resume). Off unless exactly "true"; the routes answer 404 while off.
+      ASSISTANT_LEDGER_ENABLED: ${ASSISTANT_LEDGER_ENABLED:-false}
       # The LLM judges' model (empty = the agent's own model). Studio's Scorers page lists the judges
       # either way; `none` makes them report not-scorable instead of calling a model.
       ASSISTANT_JUDGE_MODEL: ${ASSISTANT_JUDGE_MODEL:-}
