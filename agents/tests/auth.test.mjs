@@ -135,3 +135,32 @@ test('a customer run cannot start the digest: their queue is not a support queue
   const customer = await auth.authenticateToken(agentToken({ agentId: 'support-assistant' }), request('/'));
   assert.equal(auth.authorizeUser(customer, request('/api/workflows/duplicate-cluster-digest/start-async')), false);
 });
+
+test('the staff-internal ledger is open to the staff agent only, as GET or POST only', async () => {
+  const staff = await auth.authenticateToken(agentToken({ agentId: 'ticket-assistant' }), request('/'));
+  const customer = await auth.authenticateToken(agentToken({ agentId: 'support-assistant' }), request('/'));
+  assert.equal(auth.authorizeUser(staff, request('/ledger')), true);
+  assert.equal(auth.authorizeUser(staff, request('/ledger', { method: 'GET' })), true);
+  // A customer run never reaches the staff ledger, and any other method stays closed.
+  assert.equal(auth.authorizeUser(customer, request('/ledger')), false);
+  assert.equal(auth.authorizeUser(customer, request('/ledger', { method: 'GET' })), false);
+  assert.equal(auth.authorizeUser(staff, request('/ledger', { method: 'DELETE' })), false);
+  assert.equal(auth.authorizeUser(staff, request('/ledger/extra')), false);
+});
+
+test('a staff run may start the ledger workflow, and nothing else about workflows', async () => {
+  const staff = await auth.authenticateToken(agentToken({ agentId: 'ticket-assistant' }), request('/'));
+  const customer = await auth.authenticateToken(agentToken({ agentId: 'support-assistant' }), request('/'));
+  for (const path of [
+    '/api/workflows/ticket-ledger/create-run',
+    '/api/workflows/ticket-ledger/start',
+    '/api/workflows/ticket-ledger/start-async',
+  ]) {
+    assert.equal(auth.authorizeUser(staff, request(path)), true, path);
+    assert.equal(auth.authorizeUser(customer, request(path)), false, path);
+  }
+  // A GET, a cancel/resume, or the workflow list stays closed.
+  assert.equal(auth.authorizeUser(staff, request('/api/workflows/ticket-ledger/start-async', { method: 'GET' })), false);
+  assert.equal(auth.authorizeUser(staff, request('/api/workflows/ticket-ledger/runs')), false);
+  assert.equal(auth.authorizeUser(staff, request('/api/workflows')), false);
+});

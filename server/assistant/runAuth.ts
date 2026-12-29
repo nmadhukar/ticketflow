@@ -1,6 +1,7 @@
 import { randomUUID } from "crypto";
 import { agentForRole, type AssistantAgentId } from "@shared/assistant";
 import { normalizeRole, type Role } from "../permissions/roles";
+import { isAiSystemUserId } from "../utils/aiSystemUserId";
 import {
   ASSISTANT_TOKEN_TTL_SECONDS,
   mintAssistantToken,
@@ -49,6 +50,8 @@ interface OpenRun {
   openedAtMs: number;
   /** `iat` of the newest MCP token issued for this run: only that one may be renewed. */
   latestIat: number;
+  /** Opened by `startSystem` for the AI system user (the ledger's background actor). */
+  systemAccount: boolean;
 }
 
 /** The columns these checks read. The users row (User) has all of them. */
@@ -95,16 +98,44 @@ export class AssistantRuns<U extends RunUser = RunUser> {
   }
 
   /**
+   * Opens a STAFF run for the AI system user (ledger background work), and nothing else.
+   *
+   * WHY THIS EXISTS. The continuity ledger is staff-internal, so its background run is opened as
+   * the AI system user (`ensureAiSystemUser()`, id `ai-assistant`, role `agent`). Every other run
+   * path refuses a system account on purpose (`keyOwnerBlockReason` -> `system_account`), because
+   * no person can sign in as it. The ledger run is not a person: it is opened here by the app
+   * itself, only for that one id, only on the staff agent, and it reads only via the workflow's
+   * own tools. `authenticate` treats a `systemAccount` run with the same open/expiry/role checks
+   * as any other, minus the person-only block.
+   */
+  startSystem(userId: string, agentId: AssistantAgentId): { runId: string; agentToken: string; mcpToken: string } {
+    if (!isAiSystemUserId(userId) || agentId !== "ticket-assistant") {
+      throw new Error("Only the AI system user may open a system run, and only the staff agent");
+    }
+    return this.start(userId, agentId, { systemAccount: true });
+  }
+
+  /**
    * Opens a run for a user the caller has already authenticated (session) and mapped to an agent.
    * Returns both tokens; the run stays open until `end` or its maximum length.
    */
-  start(userId: string, agentId: AssistantAgentId): { runId: string; agentToken: string; mcpToken: string } {
+  start(
+    userId: string,
+    agentId: AssistantAgentId,
+    opts: { systemAccount?: boolean } = {},
+  ): { runId: string; agentToken: string; mcpToken: string } {
     this.prune();
     const runId = randomUUID();
     const nowMs = this.now();
     const subject = { userId, agentId, runId };
     const mcpToken = mintAssistantToken("mcp", subject, this.deps.sessionSecrets[0], nowMs);
-    this.runs.set(runId, { userId, agentId, openedAtMs: nowMs, latestIat: Math.floor(nowMs / 1000) });
+    this.runs.set(runId, {
+      userId,
+      agentId,
+      openedAtMs: nowMs,
+      latestIat: Math.floor(nowMs / 1000),
+      systemAccount: opts.systemAccount === true,
+    });
     return { runId, agentToken: mintAssistantToken("agent", subject, this.deps.agentSecret, nowMs), mcpToken };
   }
 
@@ -137,7 +168,11 @@ export class AssistantRuns<U extends RunUser = RunUser> {
     // The run may have ended while the user was loading: an ended run is refused, never approved.
     if (this.runs.get(claims.jti) !== run) return { ok: false, reason: "run_not_open", ...ids };
     if (!user) return { ok: false, reason: "user_not_found", ...ids };
-    if (this.deps.blockReason(user)) return { ok: false, reason: "user_blocked", ...ids };
+    // A system run (the ledger's AI actor) is allowed only for the AI system user itself; every
+    // other run keeps the person-only refusal (system accounts, inactive, unapproved).
+    if (!(run.systemAccount && isAiSystemUserId(claims.sub))) {
+      if (this.deps.blockReason(user)) return { ok: false, reason: "user_blocked", ...ids };
+    }
     if (user.mustChangePassword) return { ok: false, reason: "password_change_required", ...ids };
     // Same rule as a bearer JWT: a token issued before the last password change dies with it.
     if (user.passwordChangedAt) {

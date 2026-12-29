@@ -72,6 +72,7 @@ describe("MCP tools/list", () => {
         "reopen_postmortem",
         "get_ticket_history",
         "check_duplicate",
+        "get_ticket_ledger",
         "get_ticket_sla",
         "get_sla_summary",
         "search_documents",
@@ -88,7 +89,7 @@ describe("MCP tools/list", () => {
         "update_knowledge_article",
       ].sort()
     );
-    expect(tools).toHaveLength(39);
+    expect(tools).toHaveLength(40);
     for (const t of tools) {
       expect(typeof t.description).toBe("string");
       expect((t.description ?? "").length).toBeGreaterThan(10);
@@ -210,6 +211,7 @@ describe("MCP tools/list", () => {
       "get_team",
       "get_knowledge_article",
       "get_ticket_history",
+      "get_ticket_ledger",
     ]) {
       const schema = tools.find((t) => t.name === name)!.inputSchema as {
         required?: string[];

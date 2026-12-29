@@ -20,6 +20,7 @@ import { defaultTriageAssignment, resetDefaultTriageTeam } from "./triage";
 import { HttpError } from "../../http/errors";
 import { findDuplicate } from "./duplicateDetector";
 import { recordFirstStaffResponse, reapplySlaToTicket } from "../sla/slaService";
+import { scheduleLedgerUpdate } from "./ledgerScheduler";
 
 export { TicketError } from "./ticketError";
 export type { TicketDTO, CommentDTO } from "./serializers";
@@ -538,6 +539,8 @@ export async function addComment(user: User, id: number, content: unknown): Prom
     // A staff member's first reply stops the SLA first-response clock (customers never do).
     // Best effort: the comment is written whether or not the stamp lands.
     await recordFirstStaffResponse(id, user);
+    // Continuity Ledger: a comment is new case evidence; one debounced (2s) update, never throws.
+    scheduleLedgerUpdate(id);
     return toCommentDTO(comment);
   });
 }

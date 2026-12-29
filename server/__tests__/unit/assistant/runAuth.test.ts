@@ -235,4 +235,24 @@ describe("assistant runs", () => {
       await expect(capped.runs.renew(b.mcpToken)).resolves.toMatchObject({ ok: false, reason: "run_too_long" });
     });
   });
+
+  it("a system run (the ledger's AI actor) opens only for the AI system user on the staff agent and authenticates past the person-only block", async () => {
+    const { runs, users } = setup();
+    users.set("ai-assistant", { id: "ai-assistant", role: "agent" });
+    expect(() => runs.startSystem("agent-1", "ticket-assistant")).toThrow();
+    expect(() => runs.startSystem("ai-assistant", "support-assistant")).toThrow();
+    const systemRuns = new AssistantRuns<RunUser>({
+      sessionSecrets: [SESSION_SECRET],
+      agentSecret: AGENT_SECRET,
+      runMaxSeconds: 900,
+      loadUser: async (id) => ({ id, role: "agent" }),
+      blockReason: (u) => (u.id === "ai-assistant" ? "system_account" : null),
+      now: () => START,
+    });
+    const sys = systemRuns.startSystem("ai-assistant", "ticket-assistant");
+    await expect(systemRuns.authenticate(sys.mcpToken)).resolves.toMatchObject({ ok: true, agentId: "ticket-assistant" });
+    // A plain (non-system) run for a blocked user is still refused.
+    const manual = systemRuns.start("ai-assistant", "ticket-assistant");
+    await expect(systemRuns.authenticate(manual.mcpToken)).resolves.toMatchObject({ ok: false, reason: "user_blocked" });
+  });
 });

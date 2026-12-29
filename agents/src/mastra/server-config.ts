@@ -5,6 +5,7 @@ import { withStudioToolRun } from './studio-run.ts';
 import { withStudioToolsRegistered } from './studio-tools.ts';
 import { createTriageRoute } from './triage/route.ts';
 import { createPostmortemRoute } from './postmortem/route.ts';
+import { createLedgerRoute } from './ledger/route.ts';
 
 /** A usable port from the environment, or the fallback. Never throws on junk. */
 function readPort(raw: string | undefined, fallback: number): number {
@@ -81,6 +82,9 @@ export function createServerConfig(env: NodeJS.ProcessEnv = process.env) {
       // The reopen postmortem (postmortem/route.ts): grade the saved run that answered a ticket and
       // name one next action. 404 unless staff history is on AND a judge model is configured.
       createPostmortemRoute(env),
+      // The staff-internal continuity ledger (ledger/route.ts): POST /ledger updates one ticket's
+      // case file, GET /ledger reads it. Both 404 unless ASSISTANT_LEDGER_ENABLED=true.
+      ...createLedgerRoute(env),
     ],
   };
 }

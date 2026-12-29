@@ -53,7 +53,7 @@ type RegisterTool = (name: string, config: ToolConfig, callback: unknown) => unk
 type ToolCallback = (args: Record<string, unknown>, extra: unknown) => unknown;
 
 /** Tools whose `id` names one ticket, so a ticket number is accepted there too (ticketRef.ts). */
-const TICKET_REF_TOOLS = new Set(["get_ticket", "get_ticket_history"]);
+const TICKET_REF_TOOLS = new Set(["get_ticket", "get_ticket_history", "get_ticket_ledger"]);
 const ID_DESCRIPTION = 'Ticket id, or its ticket number such as "TKT-2026-0151"';
 
 /** A ticket id from an id or a ticket number; a number the user cannot see is NOT_FOUND. */

@@ -1,6 +1,7 @@
 import { PostgresStore } from '@mastra/pg';
 import { Memory } from '@mastra/memory';
 import { readStorageUrl, staffHistoryEnabled, STORAGE_SCHEMA } from './config.ts';
+import { ledgerEnabled } from './ledger/config.ts';
 
 /**
  * Saved staff conversations, in TicketFlow's PostgreSQL under the assistant's own role and the
@@ -87,6 +88,12 @@ export const storage = url ? createStore(url, STORAGE_POOL_MAX) : undefined;
 export const triageMemory = createTriageMemory(storage);
 /** The agent's memory: only while staff history is on, so no conversation is saved while it is off. */
 export const staffMemory = historyOn ? createStaffMemory(storage) : undefined;
+/**
+ * The Continuity Ledger's memory (Idea 6): one thread per ticket (`ticket:<id>`) under its own
+ * resource (`ticketflow-ledger`). Kept apart from staff conversations, and created whenever the
+ * store exists + the ledger switch is on, so the ledger does not depend on staff history.
+ */
+export const ledgerMemory = storage && ledgerEnabled() ? createStaffMemory(storage) : undefined;
 /**
  * Every saved conversation, for retention: the agent's memory while history is on, otherwise a
  * small store of retention's own (one connection) whenever the URL is usable.

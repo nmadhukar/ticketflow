@@ -6,8 +6,9 @@ import { ConsoleLogger } from '@mastra/core/logger';
 import { supportAssistant } from './agents/support-assistant.ts';
 import { ticketAssistant } from './agents/ticket-assistant.ts';
 import { startRetentionSweep } from './retention.ts';
+import { ledgerRetentionDays } from './ledger/config.ts';
 import { createServerConfig } from './server-config.ts';
-import { retentionStore, storage } from './storage.ts';
+import { retentionStore, storage, ledgerMemory } from './storage.ts';
 import { staffHistoryEnabled } from './config.ts';
 import { scorers } from './evaluation/scorers.ts';
 import { judgeScorers } from './evaluation/judges.ts';
@@ -17,6 +18,7 @@ import { workspace } from './workspace.ts';
 import { helpdeskWorkflow } from './workflows/helpdesk-workflow.ts';
 import { duplicateClusterDigest } from './workflows/duplicate-cluster-workflow.ts';
 import { replayLabWorkflow } from './workflows/replay-lab-workflow.ts';
+import { ticketLedgerWorkflow } from './workflows/ticket-ledger-workflow.ts';
 import { observability } from './observability.ts';
 import { listStudioToolsFor } from './tool-listing.ts';
 import { studioToolRegistry, setStudioRegistryTarget } from './studio-tools.ts';
@@ -55,9 +57,15 @@ export const mastra = new Mastra({
   // loadRunTools returns the runtime tools toolFromDefinition builds (real Mastra tools), so one
   // cast at this boundary is honest and keeps studio-tools.ts free of Mastra's generic signature.
   tools: studioTools as never,
-  // Studio's Workflows page: the helpdesk process, step by step, and the queue-level duplicate digest
-  // (one run over the open queue; it reads only and never writes - see the workflow's header).
-  workflows: { 'helpdesk-resolution': helpdeskWorkflow, 'duplicate-cluster-digest': duplicateClusterDigest, 'replay-lab': replayLabWorkflow },
+  // Studio's Workflows page: the helpdesk process, step by step, the queue-level duplicate digest
+  // (one run over the open queue; it reads only and never writes - see the workflow's header), the
+  // Replay Lab and the continuity ledger (one ticket's staff-internal case file).
+  workflows: {
+    'helpdesk-resolution': helpdeskWorkflow,
+    'duplicate-cluster-digest': duplicateClusterDigest,
+    'replay-lab': replayLabWorkflow,
+    'ticket-ledger': ticketLedgerWorkflow,
+  },
   // Studio's Workspaces page: the skills and reference notes the agent works from.
   workspace,
   // Studio's Traces / Logs / Metrics pages. Stored in the same schema as datasets.
@@ -105,4 +113,12 @@ if (retentionStore && staffHistoryEnabled()) {
   ready
     .then(() => startRetentionSweep(memory))
     .catch((error) => console.warn(`[ticketflow-agents] conversation retention could not start [${error instanceof Error ? error.name : 'error'}]`));
+}
+
+// Continuity Ledger retention: ledger threads (resource `ticketflow-ledger`, thread `ticket:<id>`)
+// are deleted after LEDGER_RETENTION_DAYS (30) of no activity, beside the conversation sweep.
+// Starts whenever the store exists and the ledger switch is on (the ledger is written only then).
+if (ledgerMemory) {
+  const { startLedgerRetentionSweep } = await import('./ledger/retention.ts');
+  startLedgerRetentionSweep(ledgerMemory, ledgerRetentionDays());
 }

@@ -113,6 +113,16 @@ export function isDigestWorkflowRoute(method: string, url: URL): boolean {
   );
 }
 
+/** The continuity ledger workflow a staff run may start: the same three starting calls, nothing else. */
+export const LEDGER_WORKFLOW_ID = 'ticket-ledger';
+const ledgerRoot = `/api/workflows/${LEDGER_WORKFLOW_ID}`;
+export function isLedgerWorkflowRoute(method: string, url: URL): boolean {
+  return (
+    method.toUpperCase() === 'POST' &&
+    [`${ledgerRoot}/create-run`, `${ledgerRoot}/start`, `${ledgerRoot}/start-async`].includes(url.pathname)
+  );
+}
+
 /**
  * The app's signal hop (server/assistant/signals.ts): when a ticket changes while a run is mid-turn,
  * the app sends that run one reminder, so the agent re-reads it instead of answering from a snapshot.
@@ -168,6 +178,9 @@ export class TicketFlowSessionAuth extends MastraAuthProvider<AssistantUser> {
     // steps call the tools with this run's context - so the app's visibility rule still decides what
     // it can see. A customer run is refused here: its queue is not a support queue.
     if (user.agentId === HISTORY_AGENT_ID && isDigestWorkflowRoute(method, url)) return true;
+    // The continuity ledger workflow (workflows/ticket-ledger-workflow.ts): a STAFF run may start
+    // the ledger update for a ticket, nothing else about workflows. Same rule as the digest.
+    if (user.agentId === HISTORY_AGENT_ID && isLedgerWorkflowRoute(method, url)) return true;
     // The create-time structured triage endpoint (triage/route.ts). The app calls it for a new ticket
     // as the signed-in user; the agent token it presents already names that user and run. The route
     // itself refuses with 404 when MASTRA_TRIAGE_MODEL is unset, so this only opens a closed door
@@ -186,6 +199,17 @@ export class TicketFlowSessionAuth extends MastraAuthProvider<AssistantUser> {
       user.agentId === HISTORY_AGENT_ID &&
       raw.method.toUpperCase() === 'POST' &&
       (url.pathname === '/postmortem' || url.pathname === '/api/postmortem')
+    ) {
+      return true;
+    }
+    // The staff-internal continuity ledger (ledger/route.ts): staff only, POST (update) or GET
+    // (read) only, and the route itself answers 404 while ASSISTANT_LEDGER_ENABLED is off. It
+    // reads the ticket as this run's user through the app's own MCP tools, so the app's visibility
+    // rule still decides what it sees. The POST also runs the workflow as the AI system user's run.
+    if (
+      user.agentId === HISTORY_AGENT_ID &&
+      ['POST', 'GET'].includes(raw.method.toUpperCase()) &&
+      (url.pathname === '/ledger' || url.pathname === '/api/ledger')
     ) {
       return true;
     }

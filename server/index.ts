@@ -108,13 +108,18 @@ app.use(requestLogger(log));
     const { isAssistantEnabled } = await import("./assistant/config");
     const { startInternalServer } = await import("./assistant/internalServer");
     const { disposeCopilotKit } = await import("./copilot/runtime");
+    const { cancelLedgerUpdates } = await import("./services/tickets/ledgerScheduler");
     // The assistant's internal listener (nginx never proxies it); null unless ASSISTANT_ENABLED=true.
     // `shutdown` exists before the listener starts, so its listen error (a taken port) always has
     // the orderly shutdown to go to.
     let assistantServer: import("http").Server | null = null;
     const shutdown = createShutdown({
       server,
-      closeRealtime,
+      closeRealtime: async () => {
+        // Continuity Ledger: clear pending debounced timers so no ledger run starts after shutdown.
+        cancelLedgerUpdates();
+        await closeRealtime();
+      },
       closeAssistant: isAssistantEnabled()
         ? () => (assistantServer?.listening ? closeHttpServer(assistantServer) : Promise.resolve())
         : undefined,

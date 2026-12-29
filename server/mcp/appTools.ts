@@ -354,6 +354,32 @@ export function registerAppTools(server: McpServer, user: User, threadOwnerId?: 
   );
 
   server.registerTool(
+    "get_ticket_ledger",
+    {
+      description:
+        "The staff-internal Continuity Ledger (case file) for ONE ticket (id or ticket number): the short summary, current hypothesis, next best step, open questions, tried-and-failed fixes and a short timeline, each item citing the comment/history id it came from. Read-only. Returns { available: true, ledger } or { available: false, unavailable: 'no ledger' } when nothing is recorded yet. Only tickets the caller can see.",
+      inputSchema: z.object({ id: ticketRefArg() }),
+      annotations: { readOnlyHint: true, title: "Ticket case file" },
+    },
+    (args) =>
+      runTool(async () => {
+        const ticketId = await resolveTicketId(args.id);
+        // Imported lazily like provenSolutions: the tool list must load without the database.
+        const [{ getTicketLedger }, { assistantRuns }] = await Promise.all([
+          import("../services/tickets/ledgerRead"),
+          import("../assistant/runs"),
+        ]);
+        return guard(() =>
+          getTicketLedger(
+            { runs: async () => assistantRuns(), agentUrl: process.env.ASSISTANT_AGENT_URL?.trim() || "http://127.0.0.1:4111" },
+            user,
+            ticketId,
+          ),
+        );
+      })
+  );
+
+  server.registerTool(
     "get_ticket_sla",
     {
       description:

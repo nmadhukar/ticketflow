@@ -30,11 +30,34 @@ export async function listVisibleTicketPage(
   filters: Record<string, unknown>,
   requestContext: unknown,
 ): Promise<unknown> {
+  return callVisibleTool(DIGEST_LIST_TOOL, filters, requestContext);
+}
+
+/**
+ * Calls one TicketFlow read tool as the run's user, through the same MCP client the agents use.
+ * Throws when the run's tool list does not include it: that means the call could not be authorised.
+ */
+export async function callVisibleTool(toolName: string, args: Record<string, unknown>, requestContext: unknown): Promise<unknown> {
   const tools = await loadRunTools({ requestContext: requestContext as never });
-  const entry = Object.entries(tools).find(([name]) => name === `ticketflow_${DIGEST_LIST_TOOL}` || name === DIGEST_LIST_TOOL);
-  if (!entry) throw new Error(`the digest needs the ${DIGEST_LIST_TOOL} tool, and the run's tool list does not include it`);
+  const entry = Object.entries(tools).find(([name]) => name === `ticketflow_${toolName}` || name === toolName);
+  if (!entry) throw new Error(`the ${toolName} tool is needed, and the run's tool list does not include it`);
   const tool = entry[1] as { execute?: (args: unknown, context: unknown) => Promise<unknown> } | undefined;
-  if (typeof tool?.execute !== 'function') throw new Error(`the ${DIGEST_LIST_TOOL} tool has no execute()`);
+  if (typeof tool?.execute !== 'function') throw new Error(`the ${toolName} tool has no execute()`);
   // Mastra tools take (args, context); the client builds its context from this run's request.
-  return tool.execute(filters, { requestContext });
+  return tool.execute(args, { requestContext });
+}
+
+/** The ticket-ledger workflow's reads: get_ticket (with comments) and get_ticket_history. Read-only. */
+let ledgerToolReader: (toolName: string, args: Record<string, unknown>, requestContext: unknown) => Promise<unknown> =
+  (toolName, args, requestContext) => callVisibleTool(toolName, args, requestContext);
+
+/** Replaces the tool call for a test, so the ledger workflow is proven without MCP or a database. */
+export function __setLedgerToolReaderForTests(
+  reader: typeof ledgerToolReader | null,
+): void {
+  ledgerToolReader = reader ?? ((toolName, args, requestContext) => callVisibleTool(toolName, args, requestContext));
+}
+
+export function readLedgerTool(toolName: 'get_ticket' | 'get_ticket_history', args: Record<string, unknown>, requestContext: unknown): Promise<unknown> {
+  return ledgerToolReader(toolName, args, requestContext);
 }

@@ -321,3 +321,25 @@ export async function notifyStaff(type: string, data: unknown): Promise<void> {
     logRouteError("WS notify staff error", error);
   }
 }
+
+/**
+ * Tells the STAFF who can see this ticket that its Continuity Ledger changed. The ledger is
+ * staff-internal (a customer never receives this message): a ticket opened by staff refetches its
+ * "Case file" card, the same way `ticket_updated` refetches the ticket. Never throws.
+ */
+export async function notifyTicketLedgerUpdated(ticketId: number): Promise<void> {
+  try {
+    if (allConnections().length === 0) return;
+    const eligible = await currentlyEligibleUsers();
+    const staff = eligible.filter((u) => {
+      const role = normalizeRole(u.role);
+      return role === "admin" || role === "manager" || role === "agent";
+    });
+    if (staff.length === 0) return;
+    const allowed = await usersWhoCanAccessTask(staff, ticketId);
+    if (allowed.size === 0) return;
+    sendTo(Array.from(allowed), { type: "ticket_ledger_updated", ticketId, ts: Date.now(), v: 1 });
+  } catch (error) {
+    logRouteError("WS notify ticket ledger error", error);
+  }
+}

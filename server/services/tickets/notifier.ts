@@ -4,6 +4,7 @@ import { notifyTicket, ticketRecipients } from "../../realtime/ws";
 import { notifyTicketWebhooks } from "../teamsNotifications";
 import { logRouteError, describeError } from "../../http/errors";
 import { isHindsightEnabled } from "../ai/hindsight";
+import { scheduleLedgerUpdate } from "./ledgerScheduler";
 
 /**
  * Everything that follows a ticket write besides the write itself: realtime
@@ -83,6 +84,10 @@ export async function afterTicketUpdated(args: {
   } else {
     await notifyTicket(ticketId, "updated");
   }
+
+  // Continuity Ledger: one debounced (2s) ledger update for this ticket. Fire-and-forget; the
+  // scheduler never throws into the ticket write.
+  scheduleLedgerUpdate(ticketId);
 }
 
 export const notifyTicketDeleted = (ticketId: number, recipients: string[]) =>

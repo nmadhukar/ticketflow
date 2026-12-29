@@ -5,6 +5,7 @@ import { notifyTicketWebhooks } from "../teamsNotifications";
 import { runCreateTimeAutoResponse } from "../ai/createTimeAutoResponse";
 import { runDuplicateDetection } from "./duplicateDetector";
 import { applySlaToNewTicket } from "../sla/slaService";
+import { scheduleLedgerUpdate } from "./ledgerScheduler";
 
 /**
  * The one place a validated ticket becomes a row: the insert schema, the author, and
@@ -106,6 +107,10 @@ export async function runTicketCreatedHooks(
   } catch (e) {
     console.error(`WS notify ticket:created failed: ${errorType(e)}`);
   }
+
+  // Continuity Ledger: a new ticket may already carry create-time comments (the auto-response / a
+  // duplicate tracker comment); one debounced (2s) update covers the whole create burst. Never throws.
+  scheduleLedgerUpdate(current.id);
 
   try {
     // Only webhooks whose owner can access this ticket receive it (notifyTicketWebhooks);

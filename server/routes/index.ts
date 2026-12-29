@@ -920,6 +920,52 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Staff-only: the Continuity Ledger (staff-internal case file) of one ticket for the ticket-page
+  // "Case file" card. GET reads it; POST /refresh asks the sidecar to update it now. Same access rule
+  // as the ticket (canAccessTask); a customer gets 403. Staff-only, so a top-level path avoids the
+  // /api/tasks/:id prefix shadowing noted above.
+  app.get("/api/ticket-ledger/:id", isAuthenticated, async (req: any, res, next) => {
+    try {
+      const role = String(req.user?.role ?? "");
+      if (!["agent", "manager", "admin"].includes(role)) {
+        return res.status(403).json({ error: "staff_only" });
+      }
+      const ticketId = parseInt(req.params.id, 10);
+      if (!Number.isInteger(ticketId) || ticketId <= 0) return res.status(400).json({ error: "invalid_ticket_id" });
+      const { getTicketLedger } = await import("../services/tickets/ledgerRead");
+      const { assistantRuns } = await import("../assistant/runs");
+      const result = await getTicketLedger(
+        { runs: async () => assistantRuns(), agentUrl: process.env.ASSISTANT_AGENT_URL?.trim() || "http://127.0.0.1:4111" },
+        req.user,
+        ticketId
+      );
+      res.json(result);
+    } catch (error) {
+      next(ticketErrorToHttp(error));
+    }
+  });
+
+  app.post("/api/ticket-ledger/:id/refresh", isAuthenticated, async (req: any, res, next) => {
+    try {
+      const role = String(req.user?.role ?? "");
+      if (!["agent", "manager", "admin"].includes(role)) {
+        return res.status(403).json({ error: "staff_only" });
+      }
+      const ticketId = parseInt(req.params.id, 10);
+      if (!Number.isInteger(ticketId) || ticketId <= 0) return res.status(400).json({ error: "invalid_ticket_id" });
+      const { refreshTicketLedger } = await import("../services/tickets/ledgerRefresh");
+      const { assistantRuns } = await import("../assistant/runs");
+      const result = await refreshTicketLedger(
+        { runs: async () => assistantRuns(), agentUrl: process.env.ASSISTANT_AGENT_URL?.trim() || "http://127.0.0.1:4111" },
+        req.user,
+        ticketId
+      );
+      res.json(result);
+    } catch (error) {
+      next(ticketErrorToHttp(error));
+    }
+  });
+
   // Staff-only: the proactive Next Best Action card on the ticket page (server/services/tickets/
   // nextBestAction.ts). Same tool logic the MCP next_best_action tool uses, one request, no model:
   // a customer gets nothing to act on here (the card is for staff triage), so it is 403 for them.

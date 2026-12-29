@@ -227,6 +227,14 @@ export function useWebSocket() {
         });
         break;
       }
+      case "ticket_ledger_updated": {
+        // Staff-only: the ticket's Continuity Ledger was updated; refetch its "Case file" card.
+        const ticketId = (message as { ticketId?: number }).ticketId ?? message.data?.ticketId;
+        if (ticketId !== undefined) {
+          queryClient.invalidateQueries({ queryKey: [`/api/ticket-ledger/${ticketId}`] });
+        }
+        break;
+      }
       case "knowledge:created":
         // Invalidate knowledge base queries
         queryClient.invalidateQueries({ queryKey: ["/api/knowledge"] });

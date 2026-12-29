@@ -31,6 +31,7 @@ import { CommentItem } from "@/components/comments/comment-item";
 import { describeHistoryItem, type TicketHistoryItem } from "@/lib/ticketHistory";
 import NextBestActionCard from "@/components/ticket-next-best-action";
 import TicketSlaBadge from "@/components/ticket-sla-badge";
+import TicketLedgerCard from "@/components/ticket-ledger-card";
 
 interface TicketDetailProps {
   ticketId: number;
@@ -404,6 +405,11 @@ export default function TicketDetail({ ticketId, onClose }: TicketDetailProps) {
             }
           }}
         />
+      )}
+      {/* Continuity Ledger "Case file": a staff-internal structured case file per ticket. Staff only;
+          the API answers 403 for a customer and the card hides silently. */}
+      {(role === "agent" || role === "manager" || role === "admin") && (
+        <TicketLedgerCard ticketId={ticketId} />
       )}
       {/* Ticket Header */}
       {ticketError && <div role="alert" className="flex flex-wrap items-center gap-3 text-sm text-destructive">Could not refresh ticket details.<Button variant="outline" onClick={() => refetchTicket()}>Retry ticket</Button></div>}

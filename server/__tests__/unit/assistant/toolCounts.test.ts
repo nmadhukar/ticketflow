@@ -40,12 +40,13 @@ describe("Mastra Studio tool counts", () => {
     expect(new Set([...ASSISTANT_READ_TOOLS["support-assistant"], ...ASSISTANT_PROPOSAL_TOOLS["support-assistant"]]).size).toBe(14);
   });
 
-  it("shows 24 tools for the ticket assistant", () => {
-    // 23 reads + propose_comment. The staff-only reads include reopen_postmortem, get_ticket_sla and get_sla_summary.
-    expect(agentTools("ticket-assistant")).toBe(24);
-    expect(ASSISTANT_READ_TOOLS["ticket-assistant"]).toHaveLength(23);
+  it("shows 25 tools for the ticket assistant", () => {
+    // 24 reads + propose_comment. The staff-only reads include reopen_postmortem, get_ticket_sla,
+    // get_sla_summary and get_ticket_ledger (the Continuity Ledger case file).
+    expect(agentTools("ticket-assistant")).toBe(25);
+    expect(ASSISTANT_READ_TOOLS["ticket-assistant"]).toHaveLength(24);
     expect(ASSISTANT_PROPOSAL_TOOLS["ticket-assistant"]).toEqual(["propose_comment"]);
-    expect(new Set([...ASSISTANT_READ_TOOLS["ticket-assistant"], ...ASSISTANT_PROPOSAL_TOOLS["ticket-assistant"]]).size).toBe(24);
+    expect(new Set([...ASSISTANT_READ_TOOLS["ticket-assistant"], ...ASSISTANT_PROPOSAL_TOOLS["ticket-assistant"]]).size).toBe(25);
   });
 
   it("grants every registered ticket tool, or records why it is not granted", () => {

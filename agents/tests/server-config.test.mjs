@@ -66,21 +66,24 @@ test('issues name settings, never values', () => {
   assert.equal(text.includes(secret), false);
 });
 
-test('the server answers no cross-origin request and exposes a public /ready, plus the triage and postmortem routes', () => {
+test('the server answers no cross-origin request and exposes a public /ready, plus the triage, postmortem and ledger routes', () => {
   const config = createServerConfig(VALID_ENV);
   assert.equal(config.cors, false);
   assert.equal(config.port, 4111);
-  // /triage answers 404 unless MASTRA_TRIAGE_MODEL names a keyed model (triage/route.ts), and
+  // /triage answers 404 unless MASTRA_TRIAGE_MODEL names a keyed model (triage/route.ts),
   // /postmortem answers 404 unless staff history and a judge model are both on (postmortem/route.ts),
-  // so both are registered whatever the environment; VALID_ENV enables neither.
+  // /ledger answers 404 unless ASSISTANT_LEDGER_ENABLED=true (ledger/route.ts), so all three are
+  // registered whatever the environment; VALID_ENV enables none.
   assert.deepEqual(config.apiRoutes.map((route) => [route.path, route.method]), [
     ['/ready', 'GET'],
     ['/triage', 'POST'],
     ['/postmortem', 'POST'],
+    ['/ledger', 'POST'],
+    ['/ledger', 'GET'],
   ]);
-  // /ready is the only one that is public: triage goes through the instance auth.
+  // /ready is the only one that is public: the rest go through the instance auth.
   assert.equal(config.apiRoutes[0].requiresAuth, false);
-  assert.notEqual(config.apiRoutes[1].requiresAuth, false);
+  for (const route of config.apiRoutes.slice(1)) assert.notEqual(route.requiresAuth, false, route.path);
 });
 
 test('Studio tool routes all get a run: agents, tools, and the MCP server page', () => {

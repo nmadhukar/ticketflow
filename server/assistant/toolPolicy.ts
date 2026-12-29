@@ -67,6 +67,8 @@ export const ASSISTANT_READ_TOOLS: Record<AssistantAgentId, readonly string[]> =
     // SLA reads: one ticket's SLA state, and the staff SLA summary (breached / at risk lists).
     "get_ticket_sla",
     "get_sla_summary",
+    // Continuity Ledger (Idea 6): the staff-internal case file of one ticket. Staff only.
+    "get_ticket_ledger",
   ],
 };
 
